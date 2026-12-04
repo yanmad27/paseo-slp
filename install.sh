@@ -880,7 +880,10 @@ if [ "$DO_PASEO" = 1 ]; then
     fi
 
     for shared in plugins agents commands; do
-      [ "$role" != reviewer ] || { rm -f "$RUNTIME/$shared" 2>/dev/null; continue; }  # plugins can carry hooks that run outside the sandbox
+      if [ "$role" = reviewer ]; then  # plugins can carry hooks that run outside the sandbox
+        [ ! -L "$RUNTIME/$shared" ] || rm -f "$RUNTIME/$shared"  # legacy link only; Claude Code's own real dir stays
+        continue
+      fi
       if [ -e "$CLAUDE_HOME/$shared" ] && { [ -L "$RUNTIME/$shared" ] || [ ! -e "$RUNTIME/$shared" ]; }; then
         ln -sfn "$CLAUDE_HOME/$shared" "$RUNTIME/$shared"
       fi
