@@ -773,6 +773,28 @@ else
   fail "install.sh without a token left a placeholder or an empty token in the provider env"
 fi
 
+# Reinstall after the reviewer ran: Claude Code leaves a real plugins/ dir in the reviewer runtime; that must
+# not abort the install (the provider env would stay stale). A legacy link is still removed.
+RR_HOME="$TMP/home-reviewer-rerun"
+RR_RT="$RR_HOME/.config/slp-room/claude-reviewer"
+mkdir -p "$RR_HOME/.config/slp-room" "$RR_HOME/.claude/agents"
+printf 'token=sk-ant-oat01-first\n' > "$RR_HOME/.config/slp-room/auth"
+RR_OK=1
+HOME="$RR_HOME" "$REPO_ROOT/install.sh" --paseo-only --no-reload >/dev/null 2>&1 || { RR_OK=0; echo "  first install failed"; }
+mkdir -p "$RR_RT/plugins/store" && : > "$RR_RT/plugins/store/x"
+rm -rf "$RR_RT/agents"; ln -s "$RR_HOME/.claude/agents" "$RR_RT/agents"
+printf 'token=sk-ant-oat01-second\n' > "$RR_HOME/.config/slp-room/auth"
+HOME="$RR_HOME" "$REPO_ROOT/install.sh" --paseo-only --no-reload >/dev/null 2>&1 || { RR_OK=0; echo "  reinstall exited non-zero"; }
+jq -e '.agents.providers["claude-peer"].env.CLAUDE_CODE_OAUTH_TOKEN == "sk-ant-oat01-second"' "$RR_HOME/.paseo/config.json" >/dev/null 2>&1 \
+  || { RR_OK=0; echo "  provider env was not updated on reinstall"; }
+[ ! -e "$RR_RT/agents" ] && [ ! -L "$RR_RT/agents" ] || { RR_OK=0; echo "  legacy agents link was not removed"; }
+{ [ -d "$RR_RT/plugins" ] && [ ! -L "$RR_RT/plugins" ] && [ -f "$RR_RT/plugins/store/x" ]; } || { RR_OK=0; echo "  real plugins dir was touched"; }
+if [ "$RR_OK" = 1 ]; then
+  ok "reinstall succeeds after the reviewer ran: real plugins/ dir kept, legacy link removed, provider env updated"
+else
+  fail "reinstall after the reviewer ran aborted or touched the reviewer runtime's real plugins/ dir"
+fi
+
 # Custom endpoint: each header form renders ANTHROPIC_BASE_URL plus exactly one key variable on
 # every Claude provider, never CLAUDE_CODE_OAUTH_TOKEN (and the token render never has ANTHROPIC_*).
 EP_OK=1
