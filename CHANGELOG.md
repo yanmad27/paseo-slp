@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.1](https://github.com/yanmad27/paseo-slp/compare/v2.9.0...v2.9.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* reinstall no longer aborts when the reviewer runtime has a real plugins dir ([#72](https://github.com/yanmad27/paseo-slp/issues/72)) ([758732f](https://github.com/yanmad27/paseo-slp/commit/758732fa7db57beb38e602c1a533df1000e207ef))
+
 ## [2.9.0](https://github.com/yanmad27/paseo-slp/compare/v2.8.0...v2.9.0) (2026-10-11)
 
 
