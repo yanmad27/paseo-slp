@@ -206,6 +206,7 @@ For example:
 🤖 billing export · STATUS: waiting on CI
 &emsp;&ensp;🦾 csv writer · writing rows (permission pending)
 ```
+A wake with no new event after `❓` ends with no visible text (Supervisor role).
 
 ## Independent judgment and debate
 

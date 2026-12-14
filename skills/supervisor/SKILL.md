@@ -176,6 +176,13 @@ precondition/error stops included, ends with exactly one room-state block,
 and its last row is the turn's last line: `✅` or `❓`; `🕒` only after
 answering the person mid-run, when `slp-wait` failed (said explicitly), or in the
 external-job fallback (Waiting, below).
+
+**Ask once.** Delete the heartbeat the moment you end on `❓`. After that, a
+wake with no new event — a finish notification for a Lead turn already handled,
+a report already seen (via `slp-wait` too), a heartbeat on unchanged state —
+ends with no visible text: no block, question, recap, or acknowledgement
+(silence is not a bare acknowledgement). A new Lead report, permission, state
+change, `slp-gc` alert, or person message gets the block as above.
 `✅` and `❓` are one row; `🕒` is a header row plus one row per Lead and one
 row per running Peer, as a tree. In these forms (keep the `🤖 ` and
 `🦾 ` markers, the dash line and the indentation):

@@ -1301,8 +1301,9 @@ fi
 # past the d935943 baseline (the header line is skipped and the install path normalised, so the
 # count depends on neither the version nor where the install lives). Tighten wording elsewhere
 # to add a rule; raise a budget only on a Human decision.
+# +540 supervisor, +82 lead, +82 peer for the ask-once ❓ rule (Human decision, fix/ask-once)
 BUDGET_OK=1
-for seat_budget in supervisor:58068 lead:46706 peer:29464; do
+for seat_budget in supervisor:58608 lead:46788 peer:29546; do
   seat="${seat_budget%%:*}"; budget="${seat_budget##*:}"
   size="$(tail -n +2 "$ROOM/$seat.md" | sed "s|$ROOM|@R@|g" | wc -c | tr -d ' ')"
   if [ "$size" -gt "$budget" ]; then BUDGET_OK=0; echo "  rendered $seat prompt is $size bytes, budget $budget"; fi
@@ -1317,9 +1318,10 @@ fi
 JBH="$TMP/home-budget-jev"
 mk_jev_home "$JBH"
 JBROOM="$JBH/.config/slp-room"
+# +540 supervisor, +82 lead, +82 peer for the ask-once ❓ rule (Human decision, fix/ask-once)
 JBUDGET_OK=1
 if jev_install "$JBH" --jev >/dev/null 2>&1; then
-  for seat_budget in supervisor:58105 lead:50522 peer:29464; do
+  for seat_budget in supervisor:58645 lead:50604 peer:29546; do
     seat="${seat_budget%%:*}"; budget="${seat_budget##*:}"
     size="$(tail -n +2 "$JBROOM/$seat.md" | sed "s|$JBROOM|@R@|g" | wc -c | tr -d ' ')"
     if [ "$size" -gt "$budget" ]; then JBUDGET_OK=0; echo "  Jev-on rendered $seat prompt is $size bytes, budget $budget"; fi
