@@ -176,6 +176,18 @@ precondition/error stops included, ends with exactly one room-state block,
 and its last row is the turn's last line: `✅` or `❓`; `🕒` only after
 answering the person mid-run, when `slp-wait` failed (said explicitly), or in the
 external-job fallback (Waiting, below).
+
+**Ask once.** On ending a turn with `❓`, delete the heartbeat at that moment
+(ENDING SUPERVISION) so no heartbeat wake re-asks. Once you have ended on `❓`,
+a wake with no new event ends with no visible text at all: no block, no
+repeated question, options, or recap, and no acknowledgement such as "already
+handled". No new event: a finish notification for a Lead turn you already
+handled, a duplicate of a report you already saw (via `slp-wait` too; the wait
+return and the finish notification of the same turn are one event), or a
+heartbeat firing on unchanged state. A new Lead report, permission, state
+change, `slp-gc` alert, or a message from the person is a new event and gets
+the block as above. "No turn ends on a bare acknowledgement" does not make a
+silent turn wrong: silence is not an acknowledgement.
 `✅` and `❓` are one row; `🕒` is a header row plus one row per Lead and one
 row per running Peer, as a tree. In these forms (keep the `🤖 ` and
 `🦾 ` markers, the dash line and the indentation):

@@ -195,6 +195,11 @@ with the literal ASCII text `&emsp;&ensp;` before each 🦾 row (🤖 rows have 
 answering the person mid-run, when `slp-wait` failed, or in the external-job fallback below; `🕒 Working` otherwise precedes each
 `slp-wait` as visible assistant text (never only thinking), on every re-arm, and never ends a turn (see its role). The
 person always sees the state, and no turn ends on a bare acknowledgement.
+One exception: once the Supervisor has ended on `❓` (its heartbeat deleted at that moment), a wake with no new event
+— a finish notification for a turn already handled, a duplicate of a report already seen (via `slp-wait` too), or a
+heartbeat firing on unchanged state — ends with no visible text at all: no block, no repeated question, options, or
+recap, and no acknowledgement. A new Lead report, permission, state change, `slp-gc` alert, or a message from the
+person is a new event and gets the block.
 For example:
 
 ```text
