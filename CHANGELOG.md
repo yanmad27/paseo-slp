@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.9.2](https://github.com/yanmad27/paseo-slp/compare/v2.9.1...v2.9.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* Supervisor asks once after ❓ — a wake with no new event ends silent ([#74](https://github.com/yanmad27/paseo-slp/issues/74)) ([234602a](https://github.com/yanmad27/paseo-slp/commit/234602ab791d822378385868363907a821e206e1))
+
 ## [2.9.1](https://github.com/yanmad27/paseo-slp/compare/v2.9.0...v2.9.1) (2026-12-04)
 
 
