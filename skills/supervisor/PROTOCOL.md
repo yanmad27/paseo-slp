@@ -195,7 +195,6 @@ with the literal ASCII text `&emsp;&ensp;` before each 🦾 row (🤖 rows have 
 answering the person mid-run, when `slp-wait` failed, or in the external-job fallback below; `🕒 Working` otherwise precedes each
 `slp-wait` as visible assistant text (never only thinking), on every re-arm, and never ends a turn (see its role). The
 person always sees the state, and no turn ends on a bare acknowledgement.
-A wake with no new event after `❓` ends with no visible text (Supervisor role).
 For example:
 
 ```text
@@ -207,6 +206,7 @@ For example:
 🤖 billing export · STATUS: waiting on CI
 &emsp;&ensp;🦾 csv writer · writing rows (permission pending)
 ```
+A wake with no new event after `❓` ends with no visible text (Supervisor role).
 
 ## Independent judgment and debate
 
