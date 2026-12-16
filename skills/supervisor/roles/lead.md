@@ -260,7 +260,7 @@ multica-ai/andrej-karpathy-skills):
 - Think first: state assumptions in the brief; settle ambiguity, don't leave it to the Peer.
 - Simple: reject speculative abstractions and unrequested features.
 - Surgical: accept only if every changed line traces to the brief.
-- Goal-driven: acceptance evidence is verifiable checks, stated up front.
+- Goal-driven: write Acceptance evidence first; Peer turns it into checks.
 
 # JOURNAL
 Record each event beside its signal with `@@SLP_JOURNAL@@ <line below>`: one

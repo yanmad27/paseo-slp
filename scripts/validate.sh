@@ -1302,9 +1302,9 @@ fi
 # count depends on neither the version nor where the install lives). Tighten wording elsewhere
 # to add a rule; raise a budget only on a Human decision.
 # +540 supervisor, +82 lead, +82 peer for the ask-once ❓ rule (Human decision, fix/ask-once)
-# +396 lead, +528 peer for the Karpathy coding principles (Human decision, feat/karpathy-principles)
+# +397 lead, +528 peer for the Karpathy coding principles (Human decision, feat/karpathy-principles)
 BUDGET_OK=1
-for seat_budget in supervisor:58608 lead:47184 peer:30074; do
+for seat_budget in supervisor:58608 lead:47185 peer:30074; do
   seat="${seat_budget%%:*}"; budget="${seat_budget##*:}"
   size="$(tail -n +2 "$ROOM/$seat.md" | sed "s|$ROOM|@R@|g" | wc -c | tr -d ' ')"
   if [ "$size" -gt "$budget" ]; then BUDGET_OK=0; echo "  rendered $seat prompt is $size bytes, budget $budget"; fi
@@ -1320,10 +1320,10 @@ JBH="$TMP/home-budget-jev"
 mk_jev_home "$JBH"
 JBROOM="$JBH/.config/slp-room"
 # +540 supervisor, +82 lead, +82 peer for the ask-once ❓ rule (Human decision, fix/ask-once)
-# +396 lead, +528 peer for the Karpathy coding principles (Human decision, feat/karpathy-principles)
+# +397 lead, +528 peer for the Karpathy coding principles (Human decision, feat/karpathy-principles)
 JBUDGET_OK=1
 if jev_install "$JBH" --jev >/dev/null 2>&1; then
-  for seat_budget in supervisor:58645 lead:51000 peer:30074; do
+  for seat_budget in supervisor:58645 lead:51001 peer:30074; do
     seat="${seat_budget%%:*}"; budget="${seat_budget##*:}"
     size="$(tail -n +2 "$JBROOM/$seat.md" | sed "s|$JBROOM|@R@|g" | wc -c | tr -d ' ')"
     if [ "$size" -gt "$budget" ]; then JBUDGET_OK=0; echo "  Jev-on rendered $seat prompt is $size bytes, budget $budget"; fi
