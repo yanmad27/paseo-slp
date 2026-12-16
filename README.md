@@ -159,6 +159,7 @@ it uses the checkout.
 | `SLP_REF=<branch or tag>` | Install that version instead of `main` (piped runs) |
 | `SLP_ROOM_HOME=<dir>` | Build the runtimes somewhere other than `~/.config/slp-room` |
 | `--token` | Ask for a new Claude token and replace the saved one (e.g. to rotate it) |
+| `slp-token add\|list\|use\|remove` | Not an install flag: [switch between several saved tokens](#switching-claude-tokens) without reinstalling |
 | `SLP_CLAUDE_OAUTH_TOKEN=<token>` | Use this token instead of the one saved in `~/.config/slp-room/auth` (no prompt) |
 | `--endpoint` | Ask for a custom Anthropic-compatible base URL and key (and how to send it) instead of a token |
 | `SLP_CLAUDE_BASE_URL=<url>` `SLP_CLAUDE_AUTH_TOKEN=<key>` | Use this endpoint and key, saved for later runs (no prompt; the key is never taken as an argument). `SLP_CLAUDE_API_KEY` is still accepted as an older alias for `SLP_CLAUDE_AUTH_TOKEN`; if both are set and differ, the install stops before changing anything |
@@ -235,7 +236,7 @@ way codex-room-setup does it with one `CODEX_HOME` per role:
   `~/.paseo/config.json` and its backups at mode `600`. Without a token it
   leaves the variable out; then log in once per runtime instead:
   `CLAUDE_CONFIG_DIR=~/.config/slp-room/claude-<supervisor|lead|peer> claude`
-  → `/login`. Instead of a token you can use a custom endpoint, below.
+  → `/login`. Instead of a token you can use a custom endpoint, below; to keep several tokens and switch between them, see [Switching Claude tokens](#switching-claude-tokens).
 - **`codex-peer`** runs Codex in its own runtime too, `CODEX_HOME=~/.config/slp-room/codex-peer`
   (as codex-room-setup does): `auth.json` linked to yours, a copy of your
   `config.toml`, your `AGENTS.md`/skills/plugins, and `rules/room.rules`
@@ -245,6 +246,23 @@ way codex-room-setup does it with one `CODEX_HOME` per role:
 
 Briefs still name the room files, so a seat launched without its prompt
 reads them instead.
+
+### Switching Claude tokens
+
+Token mode only (not for a [custom endpoint](#custom-endpoint-instead-of-a-token), where `use` refuses and changes nothing). Keep several `claude setup-token` tokens under names and switch the seats between them without reinstalling or re-pasting:
+
+```bash
+~/.config/slp-room/bin/slp-token add work      # token read with no echo from the terminal, or from stdin
+~/.config/slp-room/bin/slp-token list          # names, the one in use marked *, values masked
+~/.config/slp-room/bin/slp-token use work      # switch every Claude seat, then paseo daemon reload
+~/.config/slp-room/bin/slp-token remove old    # refuses the token in use
+```
+
+- `add` never takes the token as an argument or from the environment, and refuses an existing name unless you pass `--force`. Names are letters, digits, `.`, `_`, `-`, with no leading dot.
+- Tokens live one per file in `~/.config/slp-room/tokens/` (directory `700`, files `600`). The token in use stays the `token=` line of `~/.config/slp-room/auth`, which is what `install.sh` reads, so a later install keeps the token you switched to. The name in use is the stored name whose value equals it.
+- **Migration:** nothing to do. The first `slp-token` command on an install that has a token in `auth` and no saved tokens saves it as `default`. A token you later install with `install.sh --token` is not saved automatically: `slp-token add <name>` it if you want to switch back to it.
+- `use` rewrites `CLAUDE_CODE_OAUTH_TOKEN` only on the providers that already carry it, in `~/.paseo/config.json` (mode kept `600`), then updates `token=` in `auth`. If the name is missing, the config is unparseable or unwritable, or no provider carries the key, both files are left exactly as they were and it exits non-zero. `--no-reload` (or `SLP_TOKEN_NO_RELOAD=1`) skips the reload; run `paseo daemon reload` yourself. `use` refuses when the token in use is not saved (e.g. after `install.sh --token`), so it is never lost: `slp-token add <name>` it first, or pass `--force`. The switch ignores Ctrl-C, `TERM` and `HUP` while it runs, so it always completes, and it restores `config.json` if the `auth` write fails; after a `kill -9` or power loss, re-run `slp-token use <name>` to make both files agree again.
+- **Running agents:** Paseo builds each provider's environment when the daemon starts or on `paseo daemon reload`, not from `config.json` at each launch, so `use` reloads. A reload gives agents created or resumed afterwards the new token; an agent session already running keeps the token it started with (its Claude process, and any restart of it, reuse the session's own settings) until it is recreated or resumed. After a usage-limit error, switch with `slp-token use <other>` and resume or relaunch the affected agent. (Source: `@getpaseo/server` `daemon-config-store.js` lists `agents.providers` as reloadable; `provider-snapshot-manager.js` `prepareMutableProviderConfig` rebuilds provider definitions and clients; `providers/claude/agent.js` `ClaudeAgentSession` keeps its construction-time `runtimeSettings` for `claudeQuery`.)
 
 ### Custom endpoint instead of a token
 
@@ -607,6 +625,7 @@ rm ~/.config/slp-room/bin/slp-gc ~/.config/slp-room/slp-gc.conf   # optional
 |---|---|
 | The Supervisor replies *"This chat's provider has create_agent disabled"* | Your agent's provider isn't `claude-supervisor` or `claude` (e.g. it's `claude-peer`, which strips `create_agent`), or `daemon.mcp.injectIntoAgents` isn't `true` in `~/.paseo/config.json`. Check the config against [Requirements](#requirements). |
 | A Lead ends with `BLOCKED: create_agent unavailable` | The Lead was launched on a provider without agent tools. Check the **Lead** profile uses provider `claude-lead`. |
+| A seat reports a usage limit (token mode) | Switch to another saved token: `~/.config/slp-room/bin/slp-token use <other>`, then resume or relaunch the affected agent (running agents keep the old token). See [Switching Claude tokens](#switching-claude-tokens). |
 | A seat answers *"Not logged in · Please run /login"* | Its runtime has no auth: no token was given, or it expired. Run `claude setup-token`, then re-run the install command with `--token` and paste the new line. |
 | A Lead or Peer doesn't follow its role, or its first action is reading `PROTOCOL.md` | It launched without its role prompt. Re-run `install.sh`; check `~/.config/slp-room/claude-{lead,peer}/output-styles/` and that the providers' `CLAUDE_CONFIG_DIR` points there. |
 | A Lead or Peer lacks a skill or setting you added to `~/.claude` | Runtimes copy your settings at install time. Re-run `install.sh` after changing `~/.claude/settings.json` or adding skills. |

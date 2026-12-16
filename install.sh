@@ -710,6 +710,9 @@ if [ "$DO_PASEO" = 1 ]; then
   # @@SLP_WAIT@@ token is replaced with it. Only the Supervisor waits; Leads and Peers are denied.
   cp "$SRC/paseo/bin/slp-wait" "$ROOM_HOME/bin/slp-wait"
   chmod 755 "$ROOM_HOME/bin/slp-wait"
+  # slp-token: switch the Claude seats between named tokens (token mode; see README).
+  cp "$SRC/paseo/bin/slp-token" "$ROOM_HOME/bin/slp-token"
+  chmod 755 "$ROOM_HOME/bin/slp-token"
   # slp-reviewer-check: the reviewer sandbox self-check. Installed only; neither this script nor CI runs it.
   cp "$SRC/paseo/bin/slp-reviewer-check" "$ROOM_HOME/bin/slp-reviewer-check"
   chmod 755 "$ROOM_HOME/bin/slp-reviewer-check"

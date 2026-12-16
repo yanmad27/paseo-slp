@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# slp-token: keep several named `claude setup-token` tokens and switch the room's Claude seats
+# between them. Token mode only. Part of paseo-slp; see README "Switching Claude tokens".
+#   slp-token add <name> [--force]   read a token from the terminal (no echo) or from stdin
+#   slp-token list                   names, the active one marked, values masked
+#   slp-token use <name> [--force] [--no-reload]
+#   slp-token remove <name>          refuses the active token
+# Store: $ROOM_HOME/tokens/<name> (dir 700, files 600, the bare token). The active token is the
+# `token=` line of $ROOM_HOME/auth (what install.sh reads); its name is the stored name whose value
+# equals it. Tokens are never taken from argv or the environment and never printed in full.
+set -euo pipefail
+
+ROOM_HOME="${SLP_ROOM_HOME:-$HOME/.config/slp-room}"
+AUTH_FILE="$ROOM_HOME/auth"
+STORE="$ROOM_HOME/tokens"
+CONFIG="$HOME/.paseo/config.json"
+KEY=CLAUDE_CODE_OAUTH_TOKEN
+umask 077
+
+die() { echo "slp-token: $*" >&2; exit 1; }
+usage() { echo "usage: slp-token add <name> [--force] | list | use <name> [--force] [--no-reload] | remove <name>" >&2; exit 2; }
+
+TMPS=()
+cleanup() { [ "${#TMPS[@]}" -eq 0 ] || rm -f "${TMPS[@]}"; }
+trap cleanup EXIT
+mktmp() { local t; t="$(mktemp "$1.XXXXXX")" || die "cannot create a temporary file next to $1"; TMPS+=("$t"); REPLY="$t"; }
+
+check_name() {
+  [[ "$1" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || die "invalid name '$1': use letters, digits, '.', '_' or '-', no leading dot"
+}
+
+# Sets A_MODE and A_TOKEN from the auth file, read as data with install.sh's rules.
+auth_read() {
+  local line k v
+  A_MODE=""; A_TOKEN=""
+  [ -f "$AUTH_FILE" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in *=*) ;; *) continue ;; esac
+    k="${line%%=*}"; v="${line#*=}"
+    case "$k" in
+      mode) A_MODE="${v//[[:space:]]/}" ;;
+      token) A_TOKEN="${v//[[:space:]]/}" ;;
+    esac
+  done < "$AUTH_FILE"
+}
+
+store_init() { mkdir -p "$STORE" && chmod 700 "$STORE"; }
+
+# Atomically write the bare token to $STORE/<name>.
+store_put() {
+  mktmp "$STORE/.tok"
+  printf '%s' "$2" > "$REPLY" && chmod 600 "$REPLY" && mv -f "$REPLY" "$STORE/$1" || die "could not write $STORE/$1"
+}
+
+store_names() { local f; for f in "$STORE"/*; do [ -f "$f" ] && basename "$f"; done; return 0; }
+
+# A pre-token-store install keeps one token in auth: save it as `default` when the store is empty.
+migrate() {
+  auth_read
+  store_init
+  [ -n "$A_TOKEN" ] && [ -z "$(store_names)" ] || return 0
+  store_put default "$A_TOKEN"
+  echo "slp-token: saved the token already in use as 'default'" >&2
+}
+
+# Prints the name whose stored value equals the active token, if any.
+active_name() {
+  local n
+  [ -n "$A_TOKEN" ] || return 0
+  for n in $(store_names); do
+    [ "$(<"$STORE/$n")" = "$A_TOKEN" ] && { printf '%s' "$n"; return 0; }
+  done
+  return 0
+}
+
+mask() {
+  local t="$1"
+  if [ "${#t}" -ge 24 ]; then printf '%s…%s' "${t:0:7}" "${t: -4}"; else printf '****'; fi
+}
+
+cmd_add() {
+  local name="" force=0 tok a
+  for a in "$@"; do case "$a" in --force) force=1 ;; -*) usage ;; *) [ -z "$name" ] && name="$a" || usage ;; esac; done
+  [ -n "$name" ] || usage
+  check_name "$name"
+  migrate
+  [ "$force" = 1 ] || [ ! -e "$STORE/$name" ] || die "'$name' already exists; use --force to replace it"
+  if [ -t 0 ]; then
+    IFS= read -rsp "Token for '$name' (input hidden): " tok < /dev/tty; echo >&2
+  else
+    IFS= read -r tok || true
+  fi
+  tok="${tok%$'\r'}"
+  [ -n "$tok" ] || die "empty token"
+  [[ ! "$tok" =~ [[:space:]] ]] || die "token must not contain whitespace"
+  store_put "$name" "$tok"
+  echo "Saved '$name' ($(mask "$tok")). Switch to it with: slp-token use $name"
+}
+
+cmd_list() {
+  local n act
+  migrate
+  act="$(active_name)"
+  [ -n "$(store_names)" ] || { echo "No saved tokens. Add one: slp-token add <name>"; return 0; }
+  for n in $(store_names); do
+    printf '%s %-20s %s\n' "$([ "$n" = "$act" ] && echo '*' || echo ' ')" "$n" "$(mask "$(<"$STORE/$n")")"
+  done
+  [ -n "$act" ] || [ -z "$A_TOKEN" ] || echo "(the token in use is not saved; it is not listed)"
+  return 0
+}
+
+cmd_remove() {
+  [ $# -eq 1 ] || usage
+  check_name "$1"
+  migrate
+  [ -f "$STORE/$1" ] || die "no saved token named '$1'"
+  [ "$(active_name)" != "$1" ] || die "'$1' is the token in use; switch first (slp-token use <other>)"
+  rm -f "$STORE/$1"
+  echo "Removed '$1'"
+}
+
+# Commit window: BAK (mode 600) holds the old config until both files are switched. Signals are
+# ignored for the whole window so the switch always completes; only SIGKILL or power loss can
+# interrupt it (re-run `slp-token use <name>` then).
+BAK=""
+rollback() {
+  [ -n "$BAK" ] && [ -f "$BAK" ] || return 0
+  if mv -f "$BAK" "$CONFIG" && chmod 600 "$CONFIG"; then
+    echo "slp-token: $CONFIG restored; nothing changed." >&2
+  else
+    echo "slp-token: could NOT restore $CONFIG; your previous config is saved at $BAK (mode 600). Copy it back, or re-run 'slp-token use <name>'." >&2
+    BAK=""; return 1
+  fi
+}
+
+cmd_use() {
+  local name="" reload=1 force=0 a new_auth new_cfg line seen=0 act
+  for a in "$@"; do case "$a" in --no-reload) reload=0 ;; --force) force=1 ;; -*) usage ;; *) [ -z "$name" ] && name="$a" || usage ;; esac; done
+  [ -n "$name" ] || usage
+  [ "${SLP_TOKEN_NO_RELOAD:-}" != 1 ] || reload=0
+  check_name "$name"
+  command -v jq >/dev/null 2>&1 || die "jq is required"
+  jq -n --rawfile x /dev/null 1 >/dev/null 2>&1 || die "jq 1.6 or newer is required"
+  [ ! -d "$AUTH_FILE" ] || die "$AUTH_FILE is a directory; move it away. Nothing changed."
+  [ ! -d "$CONFIG" ] || die "$CONFIG is a directory; move it away. Nothing changed."
+  auth_read
+  [ "$A_MODE" != endpoint ] || die "Claude seats use a custom endpoint (mode=endpoint); tokens do not apply. Nothing changed."
+  migrate
+  [ -f "$STORE/$name" ] || die "no saved token named '$name'"
+  act="$(active_name)"
+  [ "$force" = 1 ] || [ -z "$A_TOKEN" ] || [ -n "$act" ] \
+    || die "the token in use is not saved, so switching would lose it. Save it first (slp-token add <name>), or pass --force. Nothing changed."
+  [ -f "$CONFIG" ] || die "$CONFIG not found; run install.sh first"
+
+  # Everything is built in private temp files first; the live files change only at the end.
+  mktmp "$CONFIG"; new_cfg="$REPLY"
+  jq --rawfile t "$STORE/$name" --arg k "$KEY" '
+    if ([.agents.providers[]? | select((.env // {}) | has($k))] | length) == 0 then error("no provider carries " + $k)
+    else .agents.providers |= map_values(if (.env // {}) | has($k) then .env[$k] = $t else . end) end
+  ' "$CONFIG" > "$new_cfg" 2>/dev/null \
+    || die "$CONFIG is not valid JSON or has no Claude seat provider carrying $KEY; nothing changed. Re-run install.sh."
+  jq -e . "$new_cfg" >/dev/null 2>&1 || die "rewritten config did not validate; nothing changed"
+  chmod 600 "$new_cfg"
+
+  mktmp "$AUTH_FILE"; new_auth="$REPLY"
+  if [ -f "$AUTH_FILE" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        token=*) [ "$seen" = 1 ] || printf 'token=%s\n' "$(<"$STORE/$name")"; seen=1 ;;
+        *) printf '%s\n' "$line" ;;
+      esac
+    done < "$AUTH_FILE" > "$new_auth"
+  fi
+  [ "$seen" = 1 ] || { [ -n "$A_MODE" ] || printf 'mode=token\n' >> "$new_auth"; printf 'token=%s\n' "$(<"$STORE/$name")" >> "$new_auth"; }
+  chmod 600 "$new_auth"
+
+  trap '' INT TERM HUP
+  BAK="$(mktemp "$CONFIG.bak.XXXXXX")" || die "could not back up $CONFIG; nothing changed"
+  cat "$CONFIG" > "$BAK" || { rm -f "$BAK"; BAK=""; die "could not back up $CONFIG; nothing changed"; }
+  if ! mv -f "$new_cfg" "$CONFIG"; then rollback || true; die "could not write $CONFIG"; fi
+  if ! mv -f "$new_auth" "$AUTH_FILE"; then
+    rollback || exit 1
+    die "could not write $AUTH_FILE"
+  fi
+  rm -f "$BAK"; BAK=""
+  trap - INT TERM HUP
+  chmod 600 "$CONFIG" "$AUTH_FILE"
+  echo "Now using '$name' ($(mask "$(<"$STORE/$name")")) for every Claude seat."
+
+  if [ "$reload" = 0 ]; then
+    echo "Run 'paseo daemon reload' to apply it to new agents."
+  elif command -v paseo >/dev/null 2>&1 && paseo daemon reload </dev/null >/dev/null; then
+    echo "Paseo reloaded: new and resumed agents use it; agents already running keep the old token until recreated."
+  else
+    echo "WARNING: could not run 'paseo daemon reload'; run it (or restart Paseo) yourself." >&2
+  fi
+}
+
+[ $# -ge 1 ] || usage
+sub="$1"; shift
+case "$sub" in
+  add) cmd_add "$@" ;;
+  list) [ $# -eq 0 ] || usage; cmd_list ;;
+  use) cmd_use "$@" ;;
+  remove) cmd_remove "$@" ;;
+  *) usage ;;
+esac
