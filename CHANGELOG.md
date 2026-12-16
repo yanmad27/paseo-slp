@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.11.0](https://github.com/yanmad27/paseo-slp/compare/v2.10.0...v2.11.0) (2026-12-16)
+
+
+### Features
+
+* slp-token switches the Claude seats between saved tokens ([#78](https://github.com/yanmad27/paseo-slp/issues/78)) ([64b620a](https://github.com/yanmad27/paseo-slp/commit/64b620acdb94ae2b8a5ad999d20b691f845e075a))
+
 ## [2.10.0](https://github.com/yanmad27/paseo-slp/compare/v2.9.2...v2.10.0) (2026-12-16)
 
 
