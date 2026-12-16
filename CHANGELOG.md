@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.10.0](https://github.com/yanmad27/paseo-slp/compare/v2.9.2...v2.10.0) (2026-12-16)
+
+
+### Features
+
+* fold Karpathy coding principles into Peer and Lead roles ([#76](https://github.com/yanmad27/paseo-slp/issues/76)) ([9d9a6ca](https://github.com/yanmad27/paseo-slp/commit/9d9a6caa5c51d0070c5487e86947f170d80877ef))
+
 ## [2.9.2](https://github.com/yanmad27/paseo-slp/compare/v2.9.1...v2.9.2) (2026-12-14)
 
 
