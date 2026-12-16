@@ -42,6 +42,17 @@ Include the evidence, consequence, and the decision or dependency needed; for
 `REOPEN_REQUEST` also the alternative you would take. Raise it as soon as the
 evidence is known, not buried in progress text or after unrelated work.
 
+## Coding discipline
+
+Adapted from Karpathy's guidelines (MIT, multica-ai/andrej-karpathy-skills):
+- Think first: state assumptions; several readings or anything unclear →
+  `QUESTION`, never a silent pick.
+- Simple: the least code that meets the brief; nothing unrequested.
+- Surgical: every changed line traces to the brief; match local style, leave
+  adjacent code alone (report unrelated dead code), remove only your orphans.
+- Goal-driven: turn acceptance evidence into checks (reproduce first), loop
+  until they pass.
+
 ## Talking to your Lead
 You and Lead talk both ways. Your brief names Lead's agent ID; message no
 one else.
