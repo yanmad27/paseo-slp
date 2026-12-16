@@ -3,7 +3,7 @@
 # between them. Token mode only. Part of paseo-slp; see README "Switching Claude tokens".
 #   slp-token add <name> [--force]   read a token from the terminal (no echo) or from stdin
 #   slp-token list                   names, the active one marked, values masked
-#   slp-token use <name> [--no-reload]
+#   slp-token use <name> [--force] [--no-reload]
 #   slp-token remove <name>          refuses the active token
 # Store: $ROOM_HOME/tokens/<name> (dir 700, files 600, the bare token). The active token is the
 # `token=` line of $ROOM_HOME/auth (what install.sh reads); its name is the stored name whose value
@@ -11,15 +11,14 @@
 set -euo pipefail
 
 ROOM_HOME="${SLP_ROOM_HOME:-$HOME/.config/slp-room}"
-PASEO_HOME="${PASEO_HOME:-$HOME/.paseo}"
 AUTH_FILE="$ROOM_HOME/auth"
 STORE="$ROOM_HOME/tokens"
-CONFIG="$PASEO_HOME/config.json"
+CONFIG="$HOME/.paseo/config.json"
 KEY=CLAUDE_CODE_OAUTH_TOKEN
 umask 077
 
 die() { echo "slp-token: $*" >&2; exit 1; }
-usage() { echo "usage: slp-token add <name> [--force] | list | use <name> [--no-reload] | remove <name>" >&2; exit 2; }
+usage() { echo "usage: slp-token add <name> [--force] | list | use <name> [--force] [--no-reload] | remove <name>" >&2; exit 2; }
 
 TMPS=()
 cleanup() { [ "${#TMPS[@]}" -eq 0 ] || rm -f "${TMPS[@]}"; }
@@ -120,16 +119,39 @@ cmd_remove() {
   echo "Removed '$1'"
 }
 
+# Commit window: BAK (mode 600) holds the old config until both files are switched.
+BAK=""; SWITCHED=0
+rollback() {
+  [ -n "$BAK" ] && [ -f "$BAK" ] || return 0
+  if mv -f "$BAK" "$CONFIG" && chmod 600 "$CONFIG"; then
+    echo "slp-token: $CONFIG restored; nothing changed." >&2
+  else
+    echo "slp-token: could NOT restore $CONFIG; your previous config is saved at $BAK (mode 600). Copy it back, or re-run 'slp-token use <name>'." >&2
+    BAK=""; return 1
+  fi
+}
+on_signal() {
+  [ "$SWITCHED" = 1 ] || rollback || true
+  exit 1
+}
+
 cmd_use() {
-  local name="" reload=1 a new_auth new_cfg bak line seen=0
-  for a in "$@"; do case "$a" in --no-reload) reload=0 ;; -*) usage ;; *) [ -z "$name" ] && name="$a" || usage ;; esac; done
+  local name="" reload=1 force=0 a new_auth new_cfg line seen=0 act
+  for a in "$@"; do case "$a" in --no-reload) reload=0 ;; --force) force=1 ;; -*) usage ;; *) [ -z "$name" ] && name="$a" || usage ;; esac; done
   [ -n "$name" ] || usage
   [ "${SLP_TOKEN_NO_RELOAD:-}" != 1 ] || reload=0
   check_name "$name"
   command -v jq >/dev/null 2>&1 || die "jq is required"
+  jq -n --rawfile x /dev/null 1 >/dev/null 2>&1 || die "jq 1.6 or newer is required"
+  [ ! -d "$AUTH_FILE" ] || die "$AUTH_FILE is a directory; move it away. Nothing changed."
+  [ ! -d "$CONFIG" ] || die "$CONFIG is a directory; move it away. Nothing changed."
+  auth_read
+  [ "$A_MODE" != endpoint ] || die "Claude seats use a custom endpoint (mode=endpoint); tokens do not apply. Nothing changed."
   migrate
   [ -f "$STORE/$name" ] || die "no saved token named '$name'"
-  [ "$A_MODE" != endpoint ] || die "Claude seats use a custom endpoint (mode=endpoint); tokens do not apply. Nothing changed."
+  act="$(active_name)"
+  [ "$force" = 1 ] || [ -z "$A_TOKEN" ] || [ -n "$act" ] \
+    || die "the token in use is not saved, so switching would lose it. Save it first (slp-token add <name>), or pass --force. Nothing changed."
   [ -f "$CONFIG" ] || die "$CONFIG not found; run install.sh first"
 
   # Everything is built in private temp files first; the live files change only at the end.
@@ -154,13 +176,17 @@ cmd_use() {
   [ "$seen" = 1 ] || { [ -n "$A_MODE" ] || printf 'mode=token\n' >> "$new_auth"; printf 'token=%s\n' "$(<"$STORE/$name")" >> "$new_auth"; }
   chmod 600 "$new_auth"
 
-  mktmp "$CONFIG"; bak="$REPLY"
-  cp -p "$CONFIG" "$bak" || die "could not back up $CONFIG; nothing changed"
-  mv -f "$new_cfg" "$CONFIG" || die "could not write $CONFIG; nothing changed"
+  BAK="$(mktemp "$CONFIG.bak.XXXXXX")" || die "could not back up $CONFIG; nothing changed"
+  trap on_signal INT TERM HUP
+  cat "$CONFIG" > "$BAK" || { rm -f "$BAK"; BAK=""; die "could not back up $CONFIG; nothing changed"; }
+  if ! mv -f "$new_cfg" "$CONFIG"; then rollback || true; die "could not write $CONFIG"; fi
   if ! mv -f "$new_auth" "$AUTH_FILE"; then
-    mv -f "$bak" "$CONFIG" || true
-    die "could not write $AUTH_FILE; $CONFIG restored, nothing changed"
+    rollback || exit 1
+    die "could not write $AUTH_FILE"
   fi
+  SWITCHED=1
+  trap - INT TERM HUP
+  rm -f "$BAK"; BAK=""
   chmod 600 "$CONFIG" "$AUTH_FILE"
   echo "Now using '$name' ($(mask "$(<"$STORE/$name")")) for every Claude seat."
 

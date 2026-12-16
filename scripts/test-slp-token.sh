@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# End-to-end test of paseo/bin/slp-token in a temp HOME / PASEO_HOME with a stub `paseo`.
+# End-to-end test of paseo/bin/slp-token in a temp HOME with a stub `paseo`.
 # Prints a readable transcript; exits non-zero on the first failed check. Fake tokens only.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SLP="$REPO_ROOT/paseo/bin/slp-token"
 W="$(mktemp -d)"; trap 'chmod -R u+w "$W" 2>/dev/null; rm -rf "$W"' EXIT
-export HOME="$W/home" PASEO_HOME="$W/paseo" SLP_ROOM_HOME="$W/home/.config/slp-room"
+export HOME="$W/home" SLP_ROOM_HOME="$W/home/.config/slp-room"
 unset SLP_TOKEN_NO_RELOAD
-mkdir -p "$HOME" "$PASEO_HOME" "$SLP_ROOM_HOME" "$W/bin"
+PASEO_DIR="$HOME/.paseo"
+mkdir -p "$HOME" "$PASEO_DIR" "$SLP_ROOM_HOME" "$W/bin"
 RELOADS="$W/reloads"
 printf '#!/bin/sh\necho reload >> "%s"\n' "$RELOADS" > "$W/bin/paseo"; chmod 755 "$W/bin/paseo"
 export PATH="$W/bin:$PATH"
 
 T_OLD="sk-ant-oat01-FAKE-OLD-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-old1"
 T_WORK="sk-ant-oat01-FAKE-WORK-BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB-wrk2"
-AUTH="$SLP_ROOM_HOME/auth"; CFG="$PASEO_HOME/config.json"
+AUTH="$SLP_ROOM_HOME/auth"; CFG="$PASEO_DIR/config.json"
 
 n=0
-check() { n=$((n + 1)); if "$@"; then echo "  ok $n"; else echo "FAIL $n: $*" >&2; exit 1; fi; }
+check() { n=$((n + 1)); if "$@"; then echo "  ok $n"; else echo "FAIL $n (line ${BASH_LINENO[0]})" >&2; exit 1; fi; }
 mode_is() { [ "$(stat -c %a "$2" 2>/dev/null || stat -f %Lp "$2")" = "$1" ]; }
 no_full_token() { ! grep -qF -e "$T_OLD" -e "$T_WORK" "$1"; }
 seat_tokens() { jq -r '[.agents.providers[] | select((.env // {}) | has("CLAUDE_CODE_OAUTH_TOKEN")) | .env.CLAUDE_CODE_OAUTH_TOKEN] | unique | join(",")' "$CFG"; }
@@ -72,33 +73,107 @@ check mode_is 700 "$SLP_ROOM_HOME/tokens"
 for f in "$SLP_ROOM_HOME"/tokens/*; do check mode_is 600 "$f"; done
 check no_full_token "$W/out"
 
-echo "# failures leave config and auth byte-identical"
-cp "$CFG" "$W/cfg.0"; cp "$AUTH" "$W/auth.0"
+# expect_fail <text> <args...>: slp-token must exit non-zero and print <text>.
+expect_fail() {
+  local want="$1" rc=0; shift
+  run "$@" || rc=$?
+  [ "$rc" -ne 0 ] && grep -qF -- "$want" "$W/last"
+}
+snap() { cp "$CFG" "$W/cfg.0"; cp "$AUTH" "$W/auth.0"; }
 unchanged() { cmp -s "$CFG" "$W/cfg.0" && cmp -s "$AUTH" "$W/auth.0"; }
-run use nosuch || true
+
+echo "# rejections: non-zero exit, the reason, and config/auth byte-identical"
+snap
+check expect_fail "no saved token named 'nosuch'" use nosuch
 check unchanged
 printf '{ not json' > "$CFG"; cp "$CFG" "$W/cfg.0"
-run use default || true
+check expect_fail "not valid JSON" use default
 check unchanged
-mkcfg "$T_WORK"; cp "$CFG" "$W/cfg.0"
+mkcfg "$T_WORK"; snap
 if [ "$(id -u)" -ne 0 ]; then
-  chmod 500 "$PASEO_HOME"; run use default || true; chmod 700 "$PASEO_HOME"
-  check unchanged
+  chmod 500 "$PASEO_DIR"
+  check expect_fail "cannot create a temporary file" use default
+  chmod 700 "$PASEO_DIR"; check unchanged
 fi
-jq 'del(.agents.providers[].env.CLAUDE_CODE_OAUTH_TOKEN)' "$CFG" > "$W/c" && cat "$W/c" > "$CFG"; cp "$CFG" "$W/cfg.0"
-run use default || true
+jq 'del(.agents.providers[].env.CLAUDE_CODE_OAUTH_TOKEN)' "$CFG" > "$W/c" && cat "$W/c" > "$CFG"; snap
+check expect_fail "no Claude seat provider" use default
 check unchanged
-mkcfg "$T_WORK"; cp "$CFG" "$W/cfg.0"
+mkcfg "$T_WORK"; snap
 
-echo "# endpoint mode refuses"
+echo "# a directory in place of auth or config.json is refused"
+mv "$AUTH" "$W/auth.keep"; mkdir "$AUTH"
+check expect_fail "is a directory" use default
+rmdir "$AUTH"; mv "$W/auth.keep" "$AUTH"; check unchanged
+mv "$CFG" "$W/cfg.keep"; mkdir "$CFG"
+check expect_fail "is a directory" use default
+rmdir "$CFG"; mv "$W/cfg.keep" "$CFG"; check unchanged
+
+echo "# endpoint mode refuses first, before touching the token store"
 cp "$AUTH" "$W/auth.tok"
-printf 'mode=endpoint\nurl=https://example.invalid\nkey=fake\n' > "$AUTH"; chmod 600 "$AUTH"; cp "$AUTH" "$W/auth.0"
-run use default || true
+printf 'mode=endpoint\nurl=https://example.invalid\nkey=fake\n' > "$AUTH"; chmod 600 "$AUTH"; snap
+mv "$SLP_ROOM_HOME/tokens" "$W/tokens.keep"
+check expect_fail "custom endpoint" use default
+check test ! -e "$SLP_ROOM_HOME/tokens"
 check unchanged
-cp "$W/auth.tok" "$AUTH"; cp "$AUTH" "$W/auth.0"
+mv "$W/tokens.keep" "$SLP_ROOM_HOME/tokens"
+cp "$W/auth.tok" "$AUTH"; snap
+
+echo "# an unsaved active token is not lost: refused, then --force works"
+UNSAVED="sk-ant-oat01-FAKE-NEW-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC-new3"
+sed "s/^token=.*/token=$UNSAVED/" "$AUTH" > "$W/a" && cat "$W/a" > "$AUTH"
+jq --arg t "$UNSAVED" '.agents.providers |= map_values(if (.env // {}) | has("CLAUDE_CODE_OAUTH_TOKEN") then .env.CLAUDE_CODE_OAUTH_TOKEN = $t else . end)' "$CFG" > "$W/c" && cat "$W/c" > "$CFG"
+snap
+check expect_fail "not saved" use default
+check unchanged
+run use default --force
+check test "$(seat_tokens)" = "$T_OLD"
+check grep -qxF "token=$T_OLD" "$AUTH"
+check bash -c "! grep -rqF '$UNSAVED' '$W/out'"
+run use work
+check test "$(seat_tokens)" = "$T_WORK"; snap
+
+echo "# commit window: a failing auth rename restores config; backup is 600 even from a 0644 config"
+cat > "$W/bin/mv" <<STUB
+#!/bin/sh
+for a; do last="\$a"; done
+n=0; [ -f "$W/nth" ] && n=\$(cat "$W/nth"); 
+if [ "\$last" = "$CFG" ]; then n=\$((n + 1)); echo "\$n" > "$W/nth"; fi
+if [ "\$last" = "$AUTH" ] && [ -n "\${STUB_FAIL_AUTH:-}" ]; then
+  stat -c %a "$PASEO_DIR"/config.json.bak.* > "$W/bakmode" 2>/dev/null || stat -f %Lp "$PASEO_DIR"/config.json.bak.* > "$W/bakmode"
+  [ -z "\${STUB_SIGNAL:-}" ] || kill -TERM \$PPID
+  exit 1
+fi
+if [ "\$last" = "$CFG" ] && [ "\$n" = "\${STUB_FAIL_CFG_NTH:-0}" ]; then exit 1; fi
+exec /bin/mv "\$@"
+STUB
+chmod 755 "$W/bin/mv"
+chmod 644 "$CFG"; snap
+export STUB_FAIL_AUTH=1; rm -f "$W/nth"
+check expect_fail "restored" use default
+check unchanged
+check test "$(cat "$W/bakmode")" = 600
+check mode_is 600 "$CFG"
+check bash -c "! ls '$PASEO_DIR'/config.json.bak.* >/dev/null 2>&1"
+echo "# the same on TERM between the two renames"
+rm -f "$W/nth"; STUB_SIGNAL=1 check expect_fail "restored" use default
+check unchanged
+check bash -c "! ls '$PASEO_DIR'/config.json.bak.* >/dev/null 2>&1"
+echo "# a failed restore says so, keeps the backup (600), and exits non-zero"
+rm -f "$W/nth"; STUB_FAIL_CFG_NTH=2 check expect_fail "could NOT restore" use default
+check bash -c "! grep -q 'restored; nothing' '$W/last'"
+BAKF="$(ls "$PASEO_DIR"/config.json.bak.*)"
+check mode_is 600 "$BAKF"
+check cmp -s "$BAKF" "$W/cfg.0"
+check bash -c "grep -qF '$BAKF' '$W/last'"
+rm -f "$BAKF"; unset STUB_FAIL_AUTH; rm -f "$W/bin/mv" "$W/nth"
+echo "# the failed restore leaves config and auth disagreeing; re-running use repairs it"
+check test "$(seat_tokens)" = "$T_OLD"
+check grep -qxF "token=$T_WORK" "$AUTH"
+run use work; check test "$(seat_tokens)" = "$T_WORK"; check grep -qxF "token=$T_WORK" "$AUTH"
+snap
 
 echo "# remove: refuses the active one, removes another"
-run remove work || true
+check expect_fail "token in use" remove work
 check test -f "$SLP_ROOM_HOME/tokens/work"
 run remove default
 check test ! -f "$SLP_ROOM_HOME/tokens/default"
