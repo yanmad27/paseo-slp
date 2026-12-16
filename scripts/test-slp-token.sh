@@ -140,13 +140,19 @@ n=0; [ -f "$W/nth" ] && n=\$(cat "$W/nth");
 if [ "\$last" = "$CFG" ]; then n=\$((n + 1)); echo "\$n" > "$W/nth"; fi
 if [ "\$last" = "$AUTH" ] && [ -n "\${STUB_FAIL_AUTH:-}" ]; then
   stat -c %a "$PASEO_DIR"/config.json.bak.* > "$W/bakmode" 2>/dev/null || stat -f %Lp "$PASEO_DIR"/config.json.bak.* > "$W/bakmode"
-  [ -z "\${STUB_SIGNAL:-}" ] || kill -TERM \$PPID
   exit 1
 fi
+if [ "\$last" = "$AUTH" ] && [ -n "\${STUB_TERM_AUTH:-}" ]; then kill -TERM \$PPID; fi
 if [ "\$last" = "$CFG" ] && [ "\$n" = "\${STUB_FAIL_CFG_NTH:-0}" ]; then exit 1; fi
 exec /bin/mv "\$@"
 STUB
 chmod 755 "$W/bin/mv"
+cat > "$W/bin/cat" <<STUB
+#!/bin/sh
+if [ -n "\${STUB_TERM_CAT:-}" ] && [ "\$1" = "$CFG" ]; then kill -TERM \$PPID; fi
+exec /bin/cat "\$@"
+STUB
+chmod 755 "$W/bin/cat"
 chmod 644 "$CFG"; snap
 export STUB_FAIL_AUTH=1; rm -f "$W/nth"
 check expect_fail "restored" use default
@@ -154,10 +160,20 @@ check unchanged
 check test "$(cat "$W/bakmode")" = 600
 check mode_is 600 "$CFG"
 check bash -c "! ls '$PASEO_DIR'/config.json.bak.* >/dev/null 2>&1"
-echo "# the same on TERM between the two renames"
-rm -f "$W/nth"; STUB_SIGNAL=1 check expect_fail "restored" use default
-check unchanged
-check bash -c "! ls '$PASEO_DIR'/config.json.bak.* >/dev/null 2>&1"
+echo "# TERM during the backup, or during a successful auth rename: ignored, the switch completes"
+unset STUB_FAIL_AUTH; rm -f "$W/nth"
+for sig in STUB_TERM_CAT STUB_TERM_AUTH; do
+  mkcfg "$T_WORK"; chmod 644 "$CFG"; printf 'mode=token\ntoken=%s\nextra=keepme\n' "$T_WORK" > "$AUTH"; chmod 600 "$AUTH"
+  rc=0; env "$sig=1" "$SLP" use default --no-reload > "$W/last" 2>&1 || rc=$?
+  sed 's/^/  /' "$W/last"; echo "  ($sig: exit $rc)"
+  check test "$rc" -eq 0
+  check test "$(seat_tokens)" = "$T_OLD"
+  check grep -qxF "token=$T_OLD" "$AUTH"
+  check mode_is 600 "$CFG"
+  check bash -c "! ls '$PASEO_DIR'/config.json.bak.* >/dev/null 2>&1"
+done
+mkcfg "$T_WORK"; printf 'mode=token\ntoken=%s\nextra=keepme\n' "$T_WORK" > "$AUTH"; snap
+export STUB_FAIL_AUTH=1
 echo "# a failed restore says so, keeps the backup (600), and exits non-zero"
 rm -f "$W/nth"; STUB_FAIL_CFG_NTH=2 check expect_fail "could NOT restore" use default
 check bash -c "! grep -q 'restored; nothing' '$W/last'"
@@ -165,7 +181,7 @@ BAKF="$(ls "$PASEO_DIR"/config.json.bak.*)"
 check mode_is 600 "$BAKF"
 check cmp -s "$BAKF" "$W/cfg.0"
 check bash -c "grep -qF '$BAKF' '$W/last'"
-rm -f "$BAKF"; unset STUB_FAIL_AUTH; rm -f "$W/bin/mv" "$W/nth"
+rm -f "$BAKF"; unset STUB_FAIL_AUTH; rm -f "$W/bin/mv" "$W/bin/cat" "$W/nth"
 echo "# the failed restore leaves config and auth disagreeing; re-running use repairs it"
 check test "$(seat_tokens)" = "$T_OLD"
 check grep -qxF "token=$T_WORK" "$AUTH"

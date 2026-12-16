@@ -119,8 +119,10 @@ cmd_remove() {
   echo "Removed '$1'"
 }
 
-# Commit window: BAK (mode 600) holds the old config until both files are switched.
-BAK=""; SWITCHED=0
+# Commit window: BAK (mode 600) holds the old config until both files are switched. Signals are
+# ignored for the whole window so the switch always completes; only SIGKILL or power loss can
+# interrupt it (re-run `slp-token use <name>` then).
+BAK=""
 rollback() {
   [ -n "$BAK" ] && [ -f "$BAK" ] || return 0
   if mv -f "$BAK" "$CONFIG" && chmod 600 "$CONFIG"; then
@@ -129,10 +131,6 @@ rollback() {
     echo "slp-token: could NOT restore $CONFIG; your previous config is saved at $BAK (mode 600). Copy it back, or re-run 'slp-token use <name>'." >&2
     BAK=""; return 1
   fi
-}
-on_signal() {
-  [ "$SWITCHED" = 1 ] || rollback || true
-  exit 1
 }
 
 cmd_use() {
@@ -176,17 +174,16 @@ cmd_use() {
   [ "$seen" = 1 ] || { [ -n "$A_MODE" ] || printf 'mode=token\n' >> "$new_auth"; printf 'token=%s\n' "$(<"$STORE/$name")" >> "$new_auth"; }
   chmod 600 "$new_auth"
 
+  trap '' INT TERM HUP
   BAK="$(mktemp "$CONFIG.bak.XXXXXX")" || die "could not back up $CONFIG; nothing changed"
-  trap on_signal INT TERM HUP
   cat "$CONFIG" > "$BAK" || { rm -f "$BAK"; BAK=""; die "could not back up $CONFIG; nothing changed"; }
   if ! mv -f "$new_cfg" "$CONFIG"; then rollback || true; die "could not write $CONFIG"; fi
   if ! mv -f "$new_auth" "$AUTH_FILE"; then
     rollback || exit 1
     die "could not write $AUTH_FILE"
   fi
-  SWITCHED=1
-  trap - INT TERM HUP
   rm -f "$BAK"; BAK=""
+  trap - INT TERM HUP
   chmod 600 "$CONFIG" "$AUTH_FILE"
   echo "Now using '$name' ($(mask "$(<"$STORE/$name")")) for every Claude seat."
 
