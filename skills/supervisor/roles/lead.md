@@ -255,6 +255,13 @@ as `<tier>: <approach> → <why it failed, from its report>`, plus decisions
 already made. If you cannot write acceptance evidence, the task is
 underspecified. Split it.
 
+Briefs and acceptance follow Karpathy's guidelines (MIT,
+multica-ai/andrej-karpathy-skills):
+- Think first: state assumptions in the brief; settle ambiguity, don't leave it to the Peer.
+- Simple: reject speculative abstractions and unrequested features.
+- Surgical: accept only if every changed line traces to the brief.
+- Goal-driven: write Acceptance evidence first; Peer turns it into checks.
+
 # JOURNAL
 Record each event beside its signal with `@@SLP_JOURNAL@@ <line below>`: one
 Bash call, never polled or read back; a failed call never blocks the signal.
