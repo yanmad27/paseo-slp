@@ -62,6 +62,8 @@ Invariants it checks:
   `install.sh`), it exists in the temp install, and no token is left; the
   rendered Lead prompt names no `slp-wait`, and `claude-lead`'s other denies
   (whole `Bash(paseo:*)` included) stay main's.
+- `slp-token`: `paseo/bin/slp-token` is installed at `$HOME/.config/slp-room/bin/slp-token` (0755);
+  `scripts/test-slp-token.sh` runs it in a temp HOME/`PASEO_HOME` with a stub `paseo` and fake tokens.
 - `slp-journal`: `paseo/bin/slp-journal` (stdlib Python >= 3.9) is installed at
   `$HOME/.config/slp-room/bin/slp-journal` (0755) with
   `paseo/schemas/room-message.v1.schema.json` under `$HOME/.config/slp-room/schemas/`;

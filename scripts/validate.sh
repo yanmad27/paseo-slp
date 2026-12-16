@@ -346,7 +346,7 @@ done
 
 # --- install.sh syntax and lint --------------------------------------------
 
-SCRIPTS=(install.sh)
+SCRIPTS=(install.sh paseo/bin/slp-token scripts/test-slp-token.sh)
 for script in "${SCRIPTS[@]}"; do
   if bash -n "$script"; then
     ok "$script has valid bash syntax"
@@ -1070,6 +1070,21 @@ if [ "$SW_OK" = 1 ]; then
   ok "slp-wait runs exactly 'paseo wait <id> --timeout <s> --json', prints one status line, and rejects bad input with exit 2 before calling paseo"
 else
   fail "slp-wait behaviour with a stub paseo is wrong"
+fi
+
+# --- room helper: slp-token --------------------------------------------------
+
+if [ -x "$BIN/slp-token" ] && cmp -s paseo/bin/slp-token "$BIN/slp-token"; then
+  ok "install.sh installs slp-token into the room bin"
+else
+  fail "install.sh did not install slp-token (executable, identical to paseo/bin/slp-token)"
+fi
+
+if bash scripts/test-slp-token.sh >"$TMP/token.out" 2>&1; then
+  ok "scripts/test-slp-token.sh passes ($(tail -1 "$TMP/token.out"))"
+else
+  tail -20 "$TMP/token.out" >&2
+  fail "scripts/test-slp-token.sh failed"
 fi
 
 # --- room helper: slp-journal ------------------------------------------------
