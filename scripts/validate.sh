@@ -415,7 +415,7 @@ if HOME="$MIGRATE_HOME" "$REPO_ROOT/install.sh" --paseo-only --no-reload >/dev/n
   && HOME="$MIGRATE_HOME" "$REPO_ROOT/install.sh" --paseo-only --no-reload >/dev/null 2>&1; then
   if jq -e --slurpfile snip "$SNIPPET" '
       ([.daemon.agentProfiles[].name] | sort) == (["Mine"] + [$snip[0].daemon.agentProfiles[].name] | sort)
-      and ([.daemon.agentProfiles[] | select(.name == "Lead") | .model] == ["claude-opus-5-5"])
+      and ([.daemon.agentProfiles[] | select(.name == "Lead") | .model] == ["claude-opus-5-6"])
       and (.agents.providers | keys | sort) == ["claude-lead", "claude-peer", "claude-reviewer", "claude-supervisor", "codex-peer", "codex-reviewer", "mine-provider"]
       and .agents.providers["claude-peer"].paseoTools == $snip[0].agents.providers["claude-peer"].paseoTools' \
       "$MIGRATE_HOME/.paseo/config.json" >/dev/null; then

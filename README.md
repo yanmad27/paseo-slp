@@ -184,11 +184,11 @@ review peers medium, every other Peer low.
 
 | Profile | Provider | Model | Mode | Use for |
 |---|---|---|---|---|
-| **Supervisor** | `claude-supervisor` | `claude-opus-5-5` (thinking: high) | `bypassPermissions` | The seat you talk to; the Supervisor role is its system prompt. High thinking for judging drift; every inspection (each `slp-wait` timeout, about every 2 minutes while it spins, or heartbeat wake while idle, about every 5 minutes) is a turn at that level. |
-| **Lead** | `claude-lead` | `claude-opus-5-5` (thinking: medium) | `bypassPermissions` | Launched by the Supervisor: owns one project's technical outcome, dispatches Peers, accepts or rejects candidates |
+| **Supervisor** | `claude-supervisor` | `claude-opus-5-6` (thinking: high) | `bypassPermissions` | The seat you talk to; the Supervisor role is its system prompt. High thinking for judging drift; every inspection (each `slp-wait` timeout, about every 2 minutes while it spins, or heartbeat wake while idle, about every 5 minutes) is a turn at that level. |
+| **Lead** | `claude-lead` | `claude-opus-5-6` (thinking: medium) | `bypassPermissions` | Launched by the Supervisor: owns one project's technical outcome, dispatches Peers, accepts or rejects candidates |
 | **Cheap peer** | `claude-peer` | `claude-haiku-5-5` (thinking: low) | `bypassPermissions` | Extraction, classification, summaries of supplied text, formatting, log triage, mechanical refactors — the down-tier target |
 | **Peer** | `claude-peer` | `claude-sonnet-5-5` (thinking: low) | `bypassPermissions` | Default tier for implementation, debugging, and research |
-| **Expensive peer** | `claude-peer` | `claude-opus-5-5` (thinking: low) | `bypassPermissions` | Hard problems only: architecture decisions, cross-module refactors with invariants, subtle concurrency/data bugs — chosen by Jev routing (when Jev is on) or escalation, never by default |
+| **Expensive peer** | `claude-peer` | `claude-opus-5-6` (thinking: low) | `bypassPermissions` | Hard problems only: architecture decisions, cross-module refactors with invariants, subtle concurrency/data bugs — chosen by Jev routing (when Jev is on) or escalation, never by default |
 | **Review peer** | `claude-peer` | `claude-sonnet-5-5` (thinking: medium) | `bypassPermissions` | Read-only Peer: reviews Codex-written candidates (and security-sensitive ones with `security-review`), architecture questions, committee member |
 | **Codex peer** | `codex-peer` | `gpt-6.1-sol` (thinking: low) | `full-access` | Writable Peer from another model family — only when you ask for Codex, or to retry a task a Claude Peer already failed. Not a tier. |
 | **Codex review peer** | `codex-peer` | `gpt-6.1-sol` (thinking: medium) | `full-access` | Read-only cross-family reviewer of Claude-written candidates, plan reviewer, committee member, debate tie-breaker |
