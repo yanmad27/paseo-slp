@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.12.0](https://github.com/yanmad27/paseo-slp/compare/v2.11.0...v2.12.0) (2026-12-22)
+
+
+### Features
+
+* move opus profiles to Claude Opus 5.6 ([#80](https://github.com/yanmad27/paseo-slp/issues/80)) ([2abab88](https://github.com/yanmad27/paseo-slp/commit/2abab883d5a9398d8a7897c6d7b9c77bdece6866))
+
 ## [2.11.0](https://github.com/yanmad27/paseo-slp/compare/v2.10.0...v2.11.0) (2026-12-16)
 
 
