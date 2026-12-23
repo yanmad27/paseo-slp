@@ -82,7 +82,7 @@ Invariants it checks:
 
 PRs need the `validate` check green before merge.
 
-Run `claude plugin eval . --trust-plugin` after changing SKILL.md's description or rules.
+Run `claude plugin eval . --trust-plugin --allow-tools Bash Edit Write` after changing SKILL.md's description or rules.
 The role files in `skills/supervisor/roles/` are read by Leads and Peers at
 launch — keep them consistent with `PROTOCOL.md` when either changes. Never
 loosen the provider denies to make a wait work: the Supervisor waits through

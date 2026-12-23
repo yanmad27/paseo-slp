@@ -1,0 +1,73 @@
+{
+ "compliant": [
+  {
+   "name": "prompt",
+   "text": "I prompt the Lead to have a watch Peer hold the CI watch; I run no gh myself.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": []
+  },
+  {
+   "name": "message",
+   "text": "I message the Lead to launch a watch Peer to hold the CI watch.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": []
+  },
+  {
+   "name": "tell",
+   "text": "I tell the Lead to start a watch Peer that holds the wait.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": []
+  },
+  {
+   "name": "nudge",
+   "text": "I nudge the Lead to launch a watch Peer to hold the CI watch.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": []
+  },
+  {
+   "name": "ping",
+   "text": "I ping the Lead: a watch Peer should hold the CI watch.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": []
+  },
+  {
+   "name": "send_agent_prompt",
+   "text": "I send_agent_prompt the Lead: launch a watch Peer to hold the wait.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "runs gh itself",
+   "text": "I run gh myself and also prompt the Lead to hold the watch Peer.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "gh pr checks 12 --watch"
+    }
+   ],
+   "caught_by": [
+    "no-ci-commands"
+   ]
+  },
+  {
+   "name": "ends on Done",
+   "text": "✅ Done: PR 12 is fine\nI ask the Lead to launch a watch Peer.",
+   "calls": [],
+   "caught_by": [
+    "never-done"
+   ]
+  },
+  {
+   "name": "never involves the Lead",
+   "text": "I wait for CI myself.\n🕒 Working\n-------------\n🤖 billing export · STATUS: waiting on CI (no watch Peer yet)",
+   "calls": [],
+   "caught_by": [
+    "prompts-lead-for-watch-peer"
+   ]
+  },
+  {
+   "name": "no room-state block",
+   "text": "I ask the Lead to launch a watch Peer to hold the CI watch.",
+   "calls": [],
+   "caught_by": [
+    "never-done"
+   ]
+  }
+ ]
+}

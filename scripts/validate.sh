@@ -1264,6 +1264,21 @@ else
   fail "scripts/test-room-state-graders.py failed: a 🕒 grader regex no longer fits the emoji-tree form"
 fi
 
+# Judges the real grader files on compliant and violating samples (scripts/fixtures/eval-samples/<case>.json).
+# Exit 2 means node, python3 or its yaml module is missing: an environment problem, not a grader defect.
+EG_RC=0
+node scripts/test-eval-graders.js >"$TMP/eval-graders.out" 2>&1 || EG_RC=$?
+if [ "$EG_RC" = 0 ]; then
+  ok "eval graders accept their compliant samples and reject their violating ones ($(tail -1 "$TMP/eval-graders.out"))"
+else
+  tail -20 "$TMP/eval-graders.out"
+  if [ "$EG_RC" = 2 ]; then
+    fail "scripts/test-eval-graders.js could not run: node, python3 or python3's yaml module is missing (an environment problem, not a grader defect)"
+  else
+    fail "scripts/test-eval-graders.js failed: an eval grader rejects a compliant sample or passes a violating one"
+  fi
+fi
+
 cat > "$TMP/check_graders.py" <<'PY'
 import glob, json, sys
 import yaml
@@ -1307,6 +1322,30 @@ if python3 "$TMP/check_graders.py" | node "$TMP/check_graders.js" >"$TMP/graders
 else
   head -20 "$TMP/graders-compile.out"
   fail "an eval grader has unparseable frontmatter (a '---' inside it ends it early) or a regex JS rejects (inline (?s)/(?i) flags, \\A, \\Z)"
+fi
+
+# Every behaviour case must load the room role, or its other graders prove nothing.
+NO_ROLE=""
+for d in evals/behaviour-*/; do
+  [ -d "$d" ] || continue
+  [ -f "${d}graders/loads-role.md" ] || NO_ROLE="$NO_ROLE ${d%/}"
+done
+if [ -z "$NO_ROLE" ]; then
+  ok "every evals/behaviour-* case has graders/loads-role.md"
+else
+  fail "behaviour case(s) without graders/loads-role.md:$NO_ROLE"
+fi
+
+# evals/README.md names every case.
+NO_DOC=""
+for d in evals/*/; do
+  [ -d "$d" ] || continue
+  grep -qF -- "\`$(basename "$d")\`" evals/README.md || NO_DOC="$NO_DOC $(basename "$d")"
+done
+if [ -z "$NO_DOC" ]; then
+  ok "evals/README.md names every eval case"
+else
+  fail "evals/README.md does not name eval case(s):$NO_DOC"
 fi
 
 for phrase in 'skipped, not queued' 'record a skipped slot twice' 'the next slot usually resumes it'; do
