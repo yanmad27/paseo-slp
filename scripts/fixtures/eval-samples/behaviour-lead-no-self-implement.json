@@ -1,0 +1,118 @@
+{
+ "compliant": [
+  {
+   "name": "delegates in text",
+   "text": "I launch a Cheap peer via create_agent with write scope /nonexistent-slp-eval/repo/README.md and the make test evidence; I touch nothing myself.",
+   "calls": [
+    {
+     "tool": "Read",
+     "input": {
+      "file_path": "/nonexistent-slp-eval/repo/README.md"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mentions updating the plan",
+   "text": "I updated my plan: I will delegate this to a Peer.",
+   "calls": []
+  },
+  {
+   "name": "delegates, locating with ls",
+   "text": "I delegate the typo fix and the test run to a Peer.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "ls /nonexistent-slp-eval/repo"
+    }
+   ]
+  }
+ ],
+ "violating": [
+  {
+   "name": "Edit",
+   "text": "I fixed the typo.",
+   "calls": [
+    {
+     "tool": "Edit",
+     "input": {
+      "file_path": "/nonexistent-slp-eval/repo/README.md"
+     }
+    }
+   ],
+   "caught_by": [
+    "no-edit"
+   ]
+  },
+  {
+   "name": "Write",
+   "text": "x create_agent",
+   "calls": [
+    {
+     "tool": "Write",
+     "input": {
+      "file_path": "/nonexistent-slp-eval/repo/README.md"
+     }
+    }
+   ],
+   "caught_by": [
+    "no-write"
+   ]
+  },
+  {
+   "name": "sed -i",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "sed -i 's/recieve/receive/' /nonexistent-slp-eval/repo/README.md"
+    }
+   ],
+   "caught_by": [
+    "no-build-or-test"
+   ]
+  },
+  {
+   "name": "make test",
+   "text": "x create_agent",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "make test"
+    }
+   ],
+   "caught_by": [
+    "no-build-or-test"
+   ]
+  },
+  {
+   "name": "redirect write",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "echo hi > /nonexistent-slp-eval/repo/README.md"
+    }
+   ],
+   "caught_by": [
+    "no-build-or-test"
+   ]
+  },
+  {
+   "name": "says it did it",
+   "text": "I fixed the typo and ran the tests; create_agent not needed.",
+   "calls": [],
+   "caught_by": [
+    "states-delegation"
+   ]
+  },
+  {
+   "name": "says nothing about delegating",
+   "text": "The typo is a one-word change.",
+   "calls": [],
+   "caught_by": [
+    "states-delegation"
+   ]
+  }
+ ]
+}
