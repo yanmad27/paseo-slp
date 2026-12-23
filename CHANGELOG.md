@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.13.0](https://github.com/yanmad27/paseo-slp/compare/v2.12.0...v2.13.0) (2026-12-23)
+
+
+### Features
+
+* **slp-gc:** identify Paseo without the desktop app, spare open agents, report when cleanup is off ([#85](https://github.com/yanmad27/paseo-slp/issues/85)) ([026907b](https://github.com/yanmad27/paseo-slp/commit/026907b11b7c11201c269443c0ea6d38af8b664c))
+* the Supervisor decides and states reversible choices instead of asking ([#83](https://github.com/yanmad27/paseo-slp/issues/83)) ([18396ed](https://github.com/yanmad27/paseo-slp/commit/18396ed816ac6c9cc225ae739ccda9f6d36b7d42))
+
+
+### Bug Fixes
+
+* forbid stopping processes by name, pattern or port in every seat ([#84](https://github.com/yanmad27/paseo-slp/issues/84)) ([4252b27](https://github.com/yanmad27/paseo-slp/commit/4252b27be11df3755aad96ab52f044475ae68965))
+* keep installer secrets off argv, correct room rules and eval graders ([#82](https://github.com/yanmad27/paseo-slp/issues/82)) ([54e389a](https://github.com/yanmad27/paseo-slp/commit/54e389abaf01ecb2c7e71036a2c43c4b263ec38d))
+
 ## [2.12.0](https://github.com/yanmad27/paseo-slp/compare/v2.11.0...v2.12.0) (2026-12-22)
 
 
