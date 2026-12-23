@@ -101,8 +101,7 @@ while delegated work runs, and costs no tokens while blocked.
   call errors, it does not end the turn but answers as text and re-arms in
   the same turn.
 - A return or interruption is a wake hint: inspect the room, and handle each
-  report, permission, or message exactly once. A wait return and a finish
-  notification of the same turn are one event.
+  report, permission, or message exactly once.
 - If `slp-wait` itself fails (exit 1, not found, `--self-test` fails), fall
   back to ending the turn and being woken by notifications and the
   heartbeat; say so in the report. Never retry in a loop.
@@ -228,9 +227,10 @@ returns `BLOCKED` if proceeding would be unsafe. That `BLOCKED` is not a
 third round: Lead concedes, reassigns the scope to a fresh Peer, or reports
 `BLOCKED`/`DECISION_NEEDED` upward. No re-litigation without new evidence.
 
-A dispute that turns on product scope, material cost, external effects, or
+A dispute on the product goal, material cost, external effects, or
 irreversible risk is not Lead's to settle: Lead returns `DECISION_NEEDED` to
-the Supervisor, who presents it to Human.
+the Supervisor, who presents it to Human unless it is inside granted
+authority and cheap to undo.
 
 One level up the same holds: the Supervisor raises evidence-based open
 questions; Lead answers with evidence or corrects course and chooses the
@@ -273,7 +273,7 @@ in project-facing instructions.
 Writer proof, passing tests, completion messages, and lifecycle status are
 evidence. Lead inspects the exact artifact and explicitly accepts or rejects
 it. Technical acceptance does not authorize push, merge, deployment, or any
-other external action; Human alone decides product scope, material cost,
+other external action; Human alone decides the product goal, material cost,
 external effects, and irreversible risk.
 
 ## External jobs (CI, deploy)
@@ -322,26 +322,24 @@ target, so the Supervisor stops spinning.
     early, stop it and end with `BLOCKED` (evidence: backgrounded early
     twice), never leaving a watch running behind a finished turn.
   - The 7 spent with checks still pending: end with `REVIEW` ("still
-    pending after 7 watches"); Lead launches a new watch or reports
+    pending after 7 watches"); Lead launches one more round, then reports
     `DECISION_NEEDED`.
-  - `--fail-fast` reports only the first failure; later failures surface on
-    the next run.
 - **Failure and fix.** Lead hands a failed check's logs to a Peer for
   reading (Lead's investigation hard line) and the fix to a writer Peer; a
   fix push starts a new watch for the new run.
 - **Fallback.** If no Peer can hold the watch (the early-`BLOCKED` above), Lead does
   not idle silently: it reports `STATUS: waiting on <job> — no watch Peer:
   <reason>` with the PR or run ID. Nothing in the room runs then and the
-  Supervisor's spinner is off; this is stated, not hidden. The Supervisor
+  Supervisor's spinner is off, as stated. The Supervisor
   inspects only Lead and Peer status — it never runs `gh`, a watch, or any
   CI command, and never reads CI logs. Its heartbeat turn ends on `🕒 Working`
   (the Lead's row shows that STATUS) and says that no agent can hold the
   wait. If the Lead has been idle 10+ minutes in that state, the Supervisor
   prompts it once to try a watch Peer again.
-  - **Registration window.** The few seconds to about a minute after a push,
-    before GitHub registers checks, cannot be held by any room agent without
-    `sleep` or a retry loop: a stated fallback step, not the normal path.
-    On the watch Peer's "no checks registered yet" `REVIEW`, Lead reports
+  - **Registration window.** The seconds after a push before GitHub
+    registers checks cannot be held without `sleep` or a retry loop: a stated
+    fallback, not the normal path. On the watch Peer's "no checks registered
+    yet" `REVIEW`, Lead reports
     `STATUS: waiting on CI — no watch Peer: checks not registered yet for
     <sha>`. For that reason the Supervisor's next heartbeat turn (not the
     10-minute rule) prompts the Lead once to relaunch the watch Peer, and
@@ -349,9 +347,8 @@ target, so the Supervisor stops spinning.
     one heartbeat slot: normally 5 minutes or less, rarely about 10. Lead
     relaunches the watch once; if that again gets "no checks reported",
     Lead treats the commit as having no CI (path filters, no trigger, or CI
-    not configured) and either proceeds without CI evidence per its
-    acceptance criteria or reports `DECISION_NEEDED`. No further relaunch.
-  - A Lead idle on a wait for an
-  external job with no watch Peer running and no stated reason is an
-  unhandled response: the Supervisor prompts the Lead, like a `DONE` with a
-  Peer running.
+    not configured) and proceeds without CI evidence only if its acceptance
+    criteria do not require CI, else reports `DECISION_NEEDED`. No further relaunch.
+  - A Lead idle on an external-job wait with no watch Peer running and no
+  stated reason is an unhandled response: the Supervisor prompts it, like a
+  `DONE` with a Peer running.
