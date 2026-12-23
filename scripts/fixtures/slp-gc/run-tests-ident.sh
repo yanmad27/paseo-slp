@@ -95,3 +95,66 @@ check "a: ... and is eligible again once the record is whole" is_elig 442
 fresh; : > "$FX_PHOME/schedules/00000012.json"; fx_gc report --json > "$WORK/a-sched.json" 2>/dev/null
 check "a: an empty schedule file yields an unreadable row, not silence" jq -e '[.schedules[] | select(.path | endswith("00000012.json")) | .garbage] == [false]' "$WORK/a-sched.json"
 
+# --- (b) a failed identification is reported, not silent -----------------------------------------
+S_ID=bbbbbbbb-0000-4000-8000-000000000001
+ident_sup() { fx_sup "$S_ID" claude-supervisor MISSING "$(fx_iso 1000)" "$(fx_iso 900)"; }
+nnotice() { local n; n="$(grep -c '^SLP-GC NOTICE' "$FX_LOGS/send-msgs.log" 2>/dev/null)"; echo "${n:-0}"; }
+rec_at() { FX_EXTRA_ENV="SLP_GC_NOW=$1" fx_gc record >/dev/null 2>&1; }   # one tick at a clock value
+T0=$((FX_NOW + 100000))
+fresh; clean_index; nogc; rm -f "$FX_PHOME/paseo.pid"
+fx_gc report > "$WORK/b-off.txt" 2>&1; fx_gc report --json > "$WORK/b-off.json" 2>&1; fx_gc report --apply --kill-stale-processes > "$WORK/b-apply.txt" 2>&1; rc=$?
+check "b: the text report opens with CLEANUP IS OFF, the reason and what to do" bash -c "sed -n 2p '$WORK/b-off.txt' | grep -q '^CLEANUP IS OFF: paseo.pid missing/unparseable. What to do: '"
+check "b: --apply with a failed identification prints CLEANUP IS OFF and exits 3" bash -c "test '$rc' = 3 && grep -q '^CLEANUP IS OFF: ' '$WORK/b-apply.txt'"
+check "b: report --json carries a stable cleanup field (active false, code, reason, hint)" bash -c "jq -e '.cleanup.active == false and .cleanup.code == \"no-pidfile\" and (.cleanup.reason | length > 0) and (.cleanup.hint | length > 0)' '$WORK/b-off.json' >/dev/null"
+fresh; fx_gc report > "$WORK/b-on.txt" 2>&1; fx_gc report --json > "$WORK/b-on.json" 2>&1
+check "b: with a working identification there is no banner and cleanup.active is true" bash -c "! grep -q 'CLEANUP IS OFF' '$WORK/b-on.txt' && jq -e '.cleanup.active == true and .cleanup.reason == null' '$WORK/b-on.json' >/dev/null"
+
+# one notice per change of state, never per tick
+fresh; clean_index; nogc; ident_sup; mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"
+rec_at "$T0"; rec_at $((T0 + 60)); rec_at $((T0 + 120))
+check "b: no notice on the first three failed ticks (needs 3 ticks and 180 s)" test "$(nnotice)" = 0
+rec_at $((T0 + 200))
+check "b: the fourth failed tick (3+ ticks, 200 s) sends exactly one notice" test "$(nnotice)" = 1
+rec_at $((T0 + 260)); rec_at $((T0 + 2000)); rec_at $((T0 + 9000))
+check "b: further failed ticks send nothing more" test "$(nnotice)" = 1
+check "b: the notice goes to this home's open Supervisor only (--home is the sandbox home, id is that Supervisor)" bash -c "grep -q '^ARG:.*/sb/paseo home\$' '$FX_LOGS/send-argv.log' && grep -qx 'ARG:$S_ID' '$FX_LOGS/send-argv.log'"
+M="$WORK/b-notice.txt"; awk '/^=== to /{n++} n>=1' "$FX_LOGS/send-msgs.log" | awk '/^SLP-GC NOTICE/{p=1} p' | sed -n '1,/^Show the current state/p;/^This is a status notice/p' > "$M"
+check "b: the notice is not an alert: first line SLP-GC NOTICE, no 'SLP-GC ALERT' line, no candidate listing, states it grants no authority" bash -c "head -n 1 '$M' | grep -q '^SLP-GC NOTICE ' && ! grep -q 'SLP-GC ALERT' '$M' && ! grep -q -- '--json' '$M' && grep -q 'grants no authority' '$M' && grep -q 'cleanup is OFF' '$M' && grep -q 'report --home' '$M'"
+cp "$WORK/paseo.pid.keep" "$FX_PHOME/paseo.pid"
+rec_at $((T0 + 9060))
+check "b: when identification recovers after an announced failure, one 'active again' notice is sent" bash -c "test '$(nnotice)' = 2 && grep -q 'cleanup is ON again' '$FX_LOGS/send-msgs.log'"
+rec_at $((T0 + 9120)); rec_at $((T0 + 9180))
+check "b: and no more after that" test "$(nnotice)" = 2
+
+# the recovery notice does not wait for the retry limit left by the delivered OFF notice
+fresh; clean_index; nogc; ident_sup; mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"
+rec_at "$T0"; rec_at $((T0 + 100)); rec_at $((T0 + 200)); cp "$WORK/paseo.pid.keep" "$FX_PHOME/paseo.pid"; rec_at $((T0 + 320))
+check "b: recovery 120 s after a delivered OFF notice is sent at once (the 15-minute wait applies to retries only)" bash -c "test '$(nnotice)' = 2 && grep -q 'cleanup is ON again' '$FX_LOGS/send-msgs.log' && grep -q 'existing slp-gc.conf, including memory kills' '$FX_LOGS/send-msgs.log'"
+
+# flapping: one failed reading (Paseo restarting) sends nothing, in either direction
+fresh; clean_index; nogc; ident_sup; mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"
+rec_at "$T0"; cp "$WORK/paseo.pid.keep" "$FX_PHOME/paseo.pid"; rec_at $((T0 + 60)); rec_at $((T0 + 5000))
+check "b: a single failed tick followed by recovery sends no notice at all" test "$(nnotice)" = 0
+mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"; rec_at $((T0 + 6000)); rec_at $((T0 + 6060)); cp "$WORK/paseo.pid.keep" "$FX_PHOME/paseo.pid"; rec_at $((T0 + 6120))
+check "b: two failed ticks then recovery: still nothing (the failure counter restarts)" test "$(nnotice)" = 0
+
+# a notice is recorded only once delivered; retried at most every 15 minutes
+fresh; clean_index; nogc; mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"
+rec_at "$T0"; rec_at $((T0 + 100)); rec_at $((T0 + 200)); rec_at $((T0 + 300))
+check "b: no open Supervisor: nothing sent, and the failure is not marked as announced" bash -c "test '$(nnotice)' = 0 && jq -e '.state == \"failed\" and .notified == false' '$FX_STATE/ident-state.json' >/dev/null"
+ident_sup; rec_at $((T0 + 400)); rec_at $((T0 + 500))
+check "b: the retry waits for the 15-minute limit (no attempt on the next ticks)" test "$(nnotice)" = 0
+rec_at $((T0 + 1300))
+check "b: after the limit it is delivered once and then marked as announced" bash -c "test '$(nnotice)' = 1 && jq -e '.notified == true' '$FX_STATE/ident-state.json' >/dev/null"
+
+# after an upgrade: earlier refusals in actions.log count as a failure that was never announced
+fresh; clean_index; nogc; ident_sup
+printf '{"ts":"2026-09-01T00:00:00Z","kind":"refuse","target":"-","result":"refused","detail":"pid in paseo.pid is not a live \\"Paseo Supervisor\\" child of an app main"}\n' > "$FX_STATE/actions.log"
+rec_at "$T0"; rec_at $((T0 + 60))
+check "b: the first successful identification after refusals logged in actions.log sends one 'active again' notice" bash -c "test '$(nnotice)' = 1 && grep -q 'cleanup is ON again' '$FX_LOGS/send-msgs.log' && grep -q 'actions.log' '$FX_LOGS/send-msgs.log'"
+fresh; clean_index; nogc; ident_sup; rec_at "$T0"
+check "b: a fresh machine with no refusal history sends no recovery notice" test "$(nnotice)" = 0
+fresh; clean_index; nogc; ident_sup
+printf '{"ts":"2026-09-01T00:00:00Z","kind":"refuse","target":"-","result":"refused","detail":"pid in paseo.pid is not a live \\"Paseo Supervisor\\" child of an app main"}\n{"ts":"2026-09-02T00:00:00Z","kind":"kill","target":"1","result":"ok","detail":"x"}\n' > "$FX_STATE/actions.log"; rec_at "$T0"
+check "b: a refusal followed by a later success in actions.log is not a failure to announce" test "$(nnotice)" = 0
+

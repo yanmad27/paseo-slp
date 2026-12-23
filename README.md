@@ -566,6 +566,25 @@ notification, no cleanup); it prints the Supervisor id and exits 0 delivered,
 3 nothing sent on purpose (no open Supervisor, pending permission, delivery disabled), 1 not delivered (send failed, or the ledger row could not be written).
 
 
+**When cleanup is off.** If slp-gc cannot identify Paseo for the home (no
+`paseo.pid`, no matching Supervisor and daemon, an unproven home), every cleanup
+action is refused. This used to be silent. Now the text report and an `--apply` run
+open with `CLEANUP IS OFF: <reason>. What to do: <hint>`, and `report --json` has a
+stable `cleanup` field (`active`, `code`, `reason`, `hint`). `tick` also tells the
+person once per change of state, through the open Supervisor of the same home
+(the route alerts use; it needs no identification and cannot reach another
+home's agent): after the failure has lasted 3 ticks and 3 minutes (one failed
+reading while Paseo restarts sends nothing), and once more when cleanup is active
+again after an announced failure (that notice says cleanup now acts again under
+the existing `slp-gc.conf`, including memory kills where enabled, which can stop
+processes started by agents that are still open). The message starts with `SLP-GC NOTICE`, is not
+an alert, grants no authority and lists no candidates. A notice counts as sent
+only after delivery; an undelivered one is retried at most every 15 minutes.
+State is in `ident-state.json` in the state dir. After an upgrade, a machine
+whose `actions.log` shows earlier identification refusals gets the "active again"
+notice on its first successful identification; machines that only ran report-only
+ticks have no such log and get none.
+
 **What the stale rule needs.** `kill-stale` selects an agent-family process
 (an agent child, `slp-wait`, `paseo wait`) only when its owning agent
 (`PASEO_AGENT_ID`) is proven **archived** or **missing**, for every parent,

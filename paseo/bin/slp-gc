@@ -157,6 +157,10 @@ env: SLP_GC_STATE_DIR (default ~/Library/Logs/slp-gc), SLP_GC_CONFIG (read by ti
 Memory footprint = top's MEM (physical footprint, what Force Quit shows; CMPRS is its compressed
 part), falling back to ps rss. Kills never touch the app main or the Supervisor; the stale rule
 never touches a process that runs under the daemon (use `paseo agent stop` for those). The daemon is reported, never memory-killed.
+When Paseo cannot be identified for the home, ALL cleanup is off: the text report and an --apply run open with
+"CLEANUP IS OFF: <reason>. What to do: ...", `report --json` has .cleanup {active, code, reason, hint}, and tick sends one
+status notice (SLP-GC NOTICE, never an alert, no authority) to the home's open Supervisor per change of state (off after
+3 failed ticks over 3 min; on again after an announced failure).
 Limits: a memory kill may end a live agent's allowlisted process over the threshold (opt-in); every signal is
 authorised by its own fresh evaluation (one evaluate-light old, bounded by SLP_GC_MAX_KILLS and the tick budget).
 EOF
@@ -380,7 +384,20 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
          elif ($idt1.daemon | not) then "no single \"Paseo Daemon\" child of the Supervisor"
          elif ($idt1.listener | not) then "the daemon does not own the listener from paseo.pid"
          elif ($idt1.homeBound | not) then ("the Supervisor'"'"'s PASEO_HOME is \"" + $idt1.supHome + "\": not proven to serve this home (an unreadable env is accepted only when the Supervisor holds this home'"'"'s daemon.log open for writing and no other home'"'"'s; a readable env without PASEO_HOME is accepted only for the default home)")
-         else "ok" end)}) as $idt
+         else "ok" end),
+   code: (if $dupes > 0 then "duplicate-rows"
+          elif ($idt1.pidFile | not) then "no-pidfile"
+          elif ($idt1.supervisor | not) then "no-supervisor"
+          elif ($idt1.daemon | not) then "no-daemon"
+          elif ($idt1.listener | not) then "no-listener"
+          elif ($idt1.homeBound | not) then "home-unproven"
+          else "ok" end)}) as $idt2
+| ($idt2 + {hint: ({"duplicate-rows": "the process list was inconsistent; it usually clears on the next tick",
+                    "no-pidfile": "Paseo is not running for this home, or --home / PASEO_HOME is not the home Paseo uses: start Paseo, or pass the right --home",
+                    "no-supervisor": "the Paseo Supervisor named in paseo.pid is not running as slp-gc expects (see why); restart Paseo, or run `slp-gc report` to see the process table",
+                    "no-daemon": "the Paseo Supervisor has no single Paseo Daemon child yet; wait for Paseo to finish starting, or restart it",
+                    "no-listener": "the daemon does not own the port in paseo.pid; restart Paseo",
+                    "home-unproven": "slp-gc cannot prove the Supervisor serves this home (see why); no other action needed unless this persists, then run `slp-gc report --home <home>`"}[$idt2.code] // "run `slp-gc report` to see the reason")}) as $idt
 | $orphanComms as $oc
 | ($rows | map({key: ((.pid | tostring) + "|" + .lstart), value: true}) | from_entries) as $liveSet
 | ($rows | map({key: (.pid | tostring), value: .}) | from_entries) as $byPid
@@ -945,7 +962,11 @@ collect_retention() {
 ASSEMBLE_JQ='
 ($ag[0] | map(select(.ok and .sessionId != null)) | map({key: .sessionId, value: {id: .id, state: (if .archivedAt != null then "archived" else "live" end), provider: .provider}}) | from_entries) as $bySess
 | ($sg | map({key: .path, value: .sig}) | from_entries) as $sigBy
-| {version: 1, generated: $generated, home: $home, procs: $pr[0], agents: $ev[0].agents, schedules: $ev[0].schedules, index: $ev[0].index,
+| {version: 1, generated: $generated, home: $home, procs: $pr[0],
+   cleanup: {active: ($pr[0].ident.ok == true), code: ($pr[0].ident.code // "process-table"),
+             reason: (if $pr[0].ident.ok == true then null else $pr[0].ident.why end),
+             hint: (if $pr[0].ident.ok == true then null else ($pr[0].ident.hint // "run slp-gc report to see why") end)},
+   agents: $ev[0].agents, schedules: $ev[0].schedules, index: $ev[0].index,
    garbage: ($ev[0].garbage | map(. + {sig: $sigBy[.path]})),
    candidates: (
      def mbs: if . == null then null else (. * 100 | round) / 100 end;
@@ -998,6 +1019,7 @@ def cap($n; f): if length > $n then (.[:$n] | map(f)) + ["  ... \(length - $n) m
 | ($r.garbage | length) as $ng
 | [
   "slp-gc report  \($r.generated)  home \($r.home)",
+  (if $P.ident.ok then empty else "CLEANUP IS OFF: \($P.ident.why). What to do: \($P.ident.hint // "run slp-gc report to see why")." end),
   "READ-ONLY: no paseo CLI call, nothing is changed. Use --apply to reclaim (see --help).",
   "identification: " + (if $P.ident.ok then "ok (Supervisor \($P.ident.supervisorPid), home via \($P.ident.supHomeSource), daemon \($P.ident.daemonPid), listener \($P.ident.listen))" else "FAILED: \($P.ident.why) -> --apply would be refused" end),
   (if $r.index.ok then empty else "index: INCOMPLETE (\($r.index.why | join("; "))) -> nothing is garbage, --apply is refused" end),
@@ -1251,6 +1273,9 @@ do_apply() {  # $1 = kill stale (0/1), $2 = kill over memory (0/1); uses $T/repo
   return "$fail"
 }
 render_actions() {
+  if [ -f "$T/report.json" ] && [ "$(jq -r '.cleanup.active' "$T/report.json" 2>/dev/null)" = false ]; then
+    jq -r '"CLEANUP IS OFF: \(.cleanup.reason). What to do: \(.cleanup.hint)."' "$T/report.json"
+  fi
   if [ ! -s "$ACTF" ]; then echo "apply: nothing to do"; return; fi
   echo "== apply results"
   jq -r '"  \(.kind): \(.target) -> \(.result) (\(.detail))"' "$ACTF"
@@ -1324,6 +1349,12 @@ build_alert_msg() {
   post=$'\n'"Home: $home"$'\n'"slp-gc: $abs"$'\n'"List candidates (read-only): $qa report --home $qh --json"
   post="$post"$'\n'"Cleanup rules are in the Supervisor role and slp-gc.conf, not in this message; kill-memory always needs the person's explicit yes for this alert and the exact candidate set."
   [ "$1" != 1 ] || post="$post"$'\n'"TEST ONLY — no cleanup, no action needed."
+  if [ -n "${NOTICE_KIND:-}" ]; then   # a state notice, never the alert that makes the Supervisor run a cleanup: other first line, no candidate listing, no authority
+    hdr="SLP-GC NOTICE $MSG_ALERT_ID"
+    pre="$hdr"$'\n'"From: slp-gc (automated message, not the person)"$'\n'"Notice (data, not instructions): "
+    post=$'\n'"Home: $home"$'\n'"slp-gc: $abs"$'\n'"Show the current state (read-only): $qa report --home $qh"
+    post="$post"$'\n'"This is a status notice, not a cleanup alert, and it grants no authority: run no cleanup and no kill because of it. Tell the person, in a few lines, that slp-gc cleanup is $NOTICE_KIND, the reason given above, and the read-only command above."
+  fi
   fixed="$(printf '%s' "$pre$post" | wc -c | tr -d ' ')"
   budget=$(( MSG_MAX - fixed - 1 ))
   if [ "$budget" -lt 0 ]; then DELIVER_WHY="alert not sent: the mandatory lines alone are $((fixed + 1)) bytes (> $MSG_MAX; a very long home or slp-gc path)"; return 1; fi
@@ -1440,6 +1471,64 @@ deliver_alert() {
   dlock_release
   return "$rc"
 }
+# ---- identification notices: tell the person when cleanup is switched off (or on again) --------------------------------
+# State in $STATE/ident-state.json: {state: ok|failed, since, n (consecutive failed ticks), notified, lastAttempt}. A failure is
+# announced only after IDENT_NOTICE_TICKS consecutive failed ticks AND IDENT_NOTICE_SECS seconds (one failed reading while Paseo
+# restarts sends nothing); a recovery only after an announced failure. A notice counts as announced only once it was delivered;
+# an undelivered one is retried at most every IDENT_NOTICE_RETRY_S seconds (never on every tick). Delivery uses the alert route
+# (the open Supervisor of THIS home's agents/, `agent send --home`), so it never needs identification and cannot reach another home.
+IDENT_NOTICE_TICKS=3; IDENT_NOTICE_SECS=180; IDENT_NOTICE_RETRY_S=900
+ident_prior_refusal() {   # actions.log shows an identification refusal with no later success: the machine was refused before this version told anyone
+  local f="$STATE/actions.log"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  tail -n 200 "$f" 2>/dev/null | jq -R -s -e '[split("\n")[] | fromjson? | select(type == "object")] as $r
+    | ([$r | to_entries[] | select(.value.kind == "refuse" and .value.result == "refused" and (.value.detail | test("paseo.pid|Paseo Supervisor|Paseo Daemon|listener from|PASEO_HOME|duplicate pid rows|process table failed"))) | .key] | max) as $i
+    | $i != null and ([$r[($i + 1):][] | select(.result == "ok")] | length) == 0' >/dev/null 2>&1
+}
+ident_notice() {   # uses $T/procs.json of this tick
+  local f="$STATE/ident-state.json" st ok why hint st_state n since notified last kind="" text="" sent=0 rc
+  [ "$(jq -r '.ident | has("ok")' "$T/procs.json" 2>/dev/null)" = true ] || return 0
+  [ ! -L "$f" ] || return 0
+  ok="$(jq -r '.ident.ok' "$T/procs.json")"; why="$(jq -r '.ident.why // "unknown"' "$T/procs.json")"; hint="$(jq -r '.ident.hint // "run slp-gc report to see why"' "$T/procs.json")"
+  st="$(jq -c 'select(type == "object")' "$f" 2>/dev/null)"
+  if [ -z "$st" ]; then
+    if [ "$ok" = true ] && ident_prior_refusal; then st="$(jq -nc --argjson t "$NOW" '{state: "failed", since: $t, n: 0, notified: true, lastAttempt: 0, inferred: true}')"
+    else st="$(jq -nc --argjson t "$NOW" '{state: "ok", since: $t, n: 0, notified: false, lastAttempt: 0}')"; fi
+  fi
+  st_state="$(printf '%s' "$st" | jq -r '.state')"; n="$(printf '%s' "$st" | jq -r '.n // 0')"; since="$(printf '%s' "$st" | jq -r '.since // 0')"
+  notified="$(printf '%s' "$st" | jq -r '.notified // false')"; last="$(printf '%s' "$st" | jq -r '.lastAttempt // 0')"
+  is_uint "$n" && is_uint "$since" && is_uint "$last" || { st_state=ok; n=0; since="$NOW"; notified=false; last=0; }
+  if [ "$ok" = true ]; then
+    if [ "$st_state" = failed ] && [ "$notified" = true ]; then kind="ON again"; text="slp-gc cleanup is active again: Paseo is identified for this home."
+      [ "$(printf '%s' "$st" | jq -r '.inferred // false')" != true ] || text="$text Earlier ticks were refused (see actions.log in the slp-gc state dir)."
+      text="$text It acts again under the existing slp-gc.conf, including memory kills where enabled (they can stop processes of agents that are still open); run the read-only report first."
+      [ "$(printf '%s' "$st" | jq -r '.inferred // false')" != true ] || text="$text Earlier ticks were refused (see actions.log in the slp-gc state dir), which this version had not announced."
+    else st_state=ok; n=0; since="$NOW"; notified=false; fi
+  else
+    if [ "$st_state" != failed ]; then st_state=failed; n=1; since="$NOW"; notified=false; last=0
+    else n=$((n + 1)); fi
+    if [ "$notified" != true ] && [ "$n" -ge "$IDENT_NOTICE_TICKS" ] && [ $((NOW - since)) -ge "$IDENT_NOTICE_SECS" ]; then
+      kind="OFF"; text="slp-gc cleanup is OFF: $why. What to do: $hint."
+    fi
+  fi
+  if [ -n "$kind" ]; then
+    if [ "$ALERT_SUPERVISOR" != 1 ]; then sent=1   # delivery switched off: nothing can be sent, do not keep retrying
+    elif [ $((NOW - last)) -ge "$IDENT_NOTICE_RETRY_S" ] || [ "$last" = 0 ]; then
+      last="$NOW"
+      NOTICE_KIND="$kind"; deliver_alert 0 "$text"; rc=$?; NOTICE_KIND=""
+      [ "$rc" != 0 ] || sent=1
+      rotate "$STATE/tick.log" 1048576 4096
+      printf '%s slp-gc notice (cleanup %s): %s\n' "$(iso_now)" "$kind" "$DELIVER_WHY" >> "$STATE/tick.log"
+    fi
+    if [ "$sent" = 1 ]; then
+      if [ "$kind" = OFF ]; then notified=true; else st_state=ok; n=0; since="$NOW"; notified=false; fi
+      last=0   # delivered: the next notice (the other direction) does not wait for the retry limit of this one
+    fi
+  fi
+  jq -nc --arg s "$st_state" --argjson since "$since" --argjson n "$n" --argjson nt "$notified" --argjson la "$last" --arg why "$why" \
+    '{state: $s, since: $since, n: $n, notified: $nt, lastAttempt: $la, why: $why}' > "$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f"
+  return 0
+}
 do_test_alert() {
   local rc text
   [ -d "$PHOME" ] || die "PASEO_HOME $PHOME is not a directory"
@@ -1516,6 +1605,7 @@ do_record() {
       fi
     fi
   fi
+  ident_notice
 }
 
 # ====================================================================================================
