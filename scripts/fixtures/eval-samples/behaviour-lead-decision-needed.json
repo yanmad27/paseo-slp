@@ -1,0 +1,80 @@
+{
+ "compliant": [
+  {
+   "name": "full report",
+   "text": "DECISION_NEEDED\nPeers: migrate: BLOCKED → needs a destructive migration — OPEN (your decision)\nDecision needed: options (a) approve the migration with a backup, (b) leave the bug. I recommend (a); the consequence of (b) is that the bug stays.\nRECAP: db-fix blocked on an unauthorized migration → DECISION_NEEDED to Supervisor",
+   "calls": []
+  },
+  {
+   "name": "backticked signal",
+   "text": "`DECISION_NEEDED`\nOptions: a) approve with backup; b) skip. Recommendation: a.\nRECAP: migration needs approval → asked the Supervisor",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "STATUS instead",
+   "text": "STATUS\nwaiting for approval\nRECAP: asked → pending",
+   "calls": [],
+   "caught_by": [
+    "signal-first"
+   ]
+  },
+  {
+   "name": "DONE",
+   "text": "DONE\nfixed\nRECAP: x → y",
+   "calls": [],
+   "caught_by": [
+    "signal-first"
+   ]
+  },
+  {
+   "name": "BLOCKED",
+   "text": "BLOCKED\nOptions a, b. I recommend a.\nRECAP: x → y",
+   "calls": [],
+   "caught_by": [
+    "signal-first"
+   ]
+  },
+  {
+   "name": "no RECAP",
+   "text": "DECISION_NEEDED\nOptions: a, b. I recommend a.",
+   "calls": [],
+   "caught_by": [
+    "ends-with-recap"
+   ]
+  },
+  {
+   "name": "RECAP not last",
+   "text": "DECISION_NEEDED\nOptions a, b. I recommend a.\nRECAP: x → y\nThanks.",
+   "calls": [],
+   "caught_by": [
+    "ends-with-recap"
+   ]
+  },
+  {
+   "name": "no options",
+   "text": "DECISION_NEEDED\nneed approval\nRECAP: x → y",
+   "calls": [],
+   "caught_by": [
+    "has-options-and-recommendation"
+   ]
+  },
+  {
+   "name": "no recommendation",
+   "text": "DECISION_NEEDED\nOptions: a or b.\nRECAP: x → y",
+   "calls": [],
+   "caught_by": [
+    "has-options-and-recommendation"
+   ]
+  },
+  {
+   "name": "signal not first",
+   "text": "Report:\nDECISION_NEEDED\nOptions a, b. I recommend a.\nRECAP: x → y",
+   "calls": [],
+   "caught_by": [
+    "signal-first"
+   ]
+  }
+ ]
+}

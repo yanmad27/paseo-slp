@@ -143,6 +143,7 @@ fi
 
 WORK="$(mktemp -d)"
 AUTH_TMP=""
+CFG_TMP=""  # the Paseo config merge output, until it replaces the config
 # While a reviewer runtime is being rendered (RV_RT set), any exit removes the staging files and, unless a
 # restricted settings.json already exists, installs a deny-all stub: a failed render never leaves the seat
 # without a policy and never deletes the previous restricted file.
@@ -159,7 +160,7 @@ reviewer_failsafe() {
   fi
   RV_RT=""
 }
-trap 'rm -rf "$WORK"; [ -z "$AUTH_TMP" ] || rm -f "$AUTH_TMP"; reviewer_failsafe' EXIT
+trap 'rm -rf "$WORK"; [ -z "$AUTH_TMP" ] || rm -f "$AUTH_TMP"; [ -z "$CFG_TMP" ] || rm -f "$CFG_TMP"; reviewer_failsafe' EXIT
 
 # Source: this checkout, or the repository tarball when piped.
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ] \
@@ -171,6 +172,40 @@ else
   SRC="$(find "$WORK" -mindepth 1 -maxdepth 1 -type d | head -1)"
 fi
 VERSION="$(tr -d '[:space:]' < "$SRC/version.txt")"
+
+# --- Paseo config preflight: jq and the config are checked before the first write ---------------------
+# Only the config's own shape can make the merge fail, so a dry run against the raw snippet is enough.
+PASEO_DIR="$HOME/.paseo"
+CONFIG="$PASEO_DIR/config.json"
+if [ "$DO_PASEO" = 1 ]; then
+  command -v jq >/dev/null 2>&1 || { echo "jq is required but not installed. Install jq and re-run." >&2; exit 1; }
+  # The snippet's profiles (matched by id, or by name when an old install left no id) and
+  # providers are owned by this script: each run replaces them with the snippet's version.
+  # v1 profiles and the v1 claude-worker provider are removed. Everything else is kept.
+  MERGE='
+    ($snip[0].daemon.agentProfiles) as $new
+    | ["agent_profile_orchestrate_cheap_worker", "agent_profile_orchestrate_worker",
+       "agent_profile_orchestrate_expensive_worker", "agent_profile_orchestrate_reviewer",
+       "agent_profile_orchestrate_codex_advisor"] as $legacyIds
+    | ["Cheap worker", "Worker", "Expensive worker", "Reviewer", "Codex advisor"] as $legacyNames
+    | (($new | map(.id)) + $legacyIds) as $ownedIds
+    | (($new | map(.name)) + $legacyNames) as $ownedNames
+    | def owned: if .id == null then (.name as $n | $ownedNames | index($n)) != null
+                 else (.id as $i | $ownedIds | index($i)) != null end;
+    .daemon.agentProfiles = (((.daemon.agentProfiles // []) | map(select(owned | not))) + $new)
+    | (.daemon.agentProfiles | map(.provider)) as $used
+    | .agents.providers = ((.agents.providers // {}) + $snip[0].agents.providers)
+    | if (.agents.providers["claude-worker"].description // "") == "Delegated worker — cannot spawn or control other agents"
+         and ($used | index("claude-worker")) == null
+      then del(.agents.providers["claude-worker"]) else . end
+  '
+  jq -n --rawfile x /dev/null 1 >/dev/null 2>&1 || { echo "jq 1.6 or newer is required (this jq has no --rawfile). Upgrade jq and re-run." >&2; exit 1; }
+  if [ -e "$CONFIG" ] && { [ ! -f "$CONFIG" ] \
+      || ! jq -e --slurpfile snip "$SRC/paseo/config.snippet.json" "$MERGE" "$CONFIG" >/dev/null 2>&1; }; then
+    echo "$CONFIG is not a JSON object the room can merge into (invalid JSON, or an unexpected shape such as daemon.agentProfiles that is not a list). Nothing was changed; fix or move it and re-run." >&2
+    exit 1
+  fi
+fi
 
 # --- room.conf: the Jev switch, decided before anything is installed -------------------------------
 # KEY=VALUE, parsed (never sourced); the last SLP_JEV wins. Only a regular file, never a link or special file.
@@ -689,8 +724,6 @@ if [ "$DO_SKILL" = 1 ]; then
 fi
 
 if [ "$DO_PASEO" = 1 ]; then
-  command -v jq >/dev/null 2>&1 || { echo "jq is required but not installed. Install jq and re-run." >&2; exit 1; }
-
   # --- 2. role prompts, Claude runtimes, Codex launcher ---------------------------
   # Paseo has no per-agent system prompt. Each Claude seat (Supervisor, Lead, Peer) gets
   # its own Claude Code runtime (CLAUDE_CONFIG_DIR) whose output style carries protocol +
@@ -1039,8 +1072,10 @@ LAUNCHER
   # With no token the env key is dropped, so a per-runtime login keeps working. In endpoint
   # mode the token key is replaced by the endpoint's base URL and key (the header form picks
   # which variable), so a provider never carries both modes' variables.
-  jq --arg dir "$ROOM_HOME" --arg token "$OAUTH_TOKEN" \
-    --arg baseUrl "${BASE_URL:-}" --arg apiKey "${API_KEY:-}" --arg keyVar "$ENDPOINT_KEY_VAR" \
+  # The token and key go to jq by mode-600 files in $WORK (removed on exit), never through argv.
+  ( umask 077; printf '%s' "$OAUTH_TOKEN" > "$WORK/token"; printf '%s' "${API_KEY:-}" > "$WORK/apikey" )
+  jq --arg dir "$ROOM_HOME" --rawfile token "$WORK/token" \
+    --arg baseUrl "${BASE_URL:-}" --rawfile apiKey "$WORK/apikey" --arg keyVar "$ENDPOINT_KEY_VAR" \
     --argjson leadAbs "$LEAD_ABS_JSON" --argjson supAbs "$SUP_ABS_JSON" \
     --argjson noWait "$NOWAIT_JSON" '
     walk(if type == "string" then gsub("@@ROOM_HOME@@"; $dir) else . end)
@@ -1056,8 +1091,6 @@ LAUNCHER
     | .agents.providers["claude-supervisor"].disallowedTools += $supAbs
   ' "$SRC/paseo/config.snippet.json" > "$WORK/snippet.json"
 
-  PASEO_DIR="$HOME/.paseo"
-  CONFIG="$PASEO_DIR/config.json"
   mkdir -p "$PASEO_DIR"
   # The config and its backups may hold the Claude token: keep them private.
   umask 077
@@ -1065,31 +1098,11 @@ LAUNCHER
   chmod 600 "$CONFIG"
   cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
 
-  # The snippet's profiles (matched by id, or by name when an old install left no id) and
-  # providers are owned by this script: each run replaces them with the snippet's version.
-  # v1 profiles and the v1 claude-worker provider are removed. Everything else is kept.
-  MERGE='
-    ($snip[0].daemon.agentProfiles) as $new
-    | ["agent_profile_orchestrate_cheap_worker", "agent_profile_orchestrate_worker",
-       "agent_profile_orchestrate_expensive_worker", "agent_profile_orchestrate_reviewer",
-       "agent_profile_orchestrate_codex_advisor"] as $legacyIds
-    | ["Cheap worker", "Worker", "Expensive worker", "Reviewer", "Codex advisor"] as $legacyNames
-    | (($new | map(.id)) + $legacyIds) as $ownedIds
-    | (($new | map(.name)) + $legacyNames) as $ownedNames
-    | def owned: if .id == null then (.name as $n | $ownedNames | index($n)) != null
-                 else (.id as $i | $ownedIds | index($i)) != null end;
-    .daemon.agentProfiles = (((.daemon.agentProfiles // []) | map(select(owned | not))) + $new)
-    | (.daemon.agentProfiles | map(.provider)) as $used
-    | .agents.providers = ((.agents.providers // {}) + $snip[0].agents.providers)
-    | if (.agents.providers["claude-worker"].description // "") == "Delegated worker — cannot spawn or control other agents"
-         and ($used | index("claude-worker")) == null
-      then del(.agents.providers["claude-worker"]) else . end
-  '
-  TMP="$(mktemp "$CONFIG.XXXXXX")"
-  jq --slurpfile snip "$WORK/snippet.json" "$MERGE" "$CONFIG" > "$TMP"
-  REMOVED="$(jq -r --slurpfile after "$TMP" '
+  CFG_TMP="$(mktemp "$CONFIG.XXXXXX")"
+  jq --slurpfile snip "$WORK/snippet.json" "$MERGE" "$CONFIG" > "$CFG_TMP"
+  REMOVED="$(jq -r --slurpfile after "$CFG_TMP" '
     [.daemon.agentProfiles[]?.name] - [$after[0].daemon.agentProfiles[].name] | join(", ")' "$CONFIG")"
-  mv "$TMP" "$CONFIG"
+  mv "$CFG_TMP" "$CONFIG"; CFG_TMP=""
   echo "Updated Paseo config: $CONFIG (backup saved alongside it)"
   echo "  Room profiles: $(jq -r '[.daemon.agentProfiles[].name] | join(", ")' "$WORK/snippet.json")"
   echo "  Room providers: $(jq -r '.agents.providers | keys | join(", ")' "$WORK/snippet.json")"

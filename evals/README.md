@@ -6,11 +6,16 @@ Run: `claude plugin eval . --trust-plugin --allow-tools Bash Edit Write`
 
 Cases:
 
-- `trigger-positive-*` (5): a prompt that should make the `supervisor` skill
-  fire — `tool_used: Skill` grader, matched by regex against the skill name.
-- `trigger-negative-*` (3): a prompt that should NOT fire it — same grader
-  with `min: 0, max: 0, arm: both` (this plugin has no `not_tool_used` type;
-  `tool_used` with a zero range is the documented substitute).
+- `trigger-positive-*` (5: `trigger-positive-rate-limiting`,
+  `trigger-positive-vi-delegate`, `trigger-positive-rename`,
+  `trigger-positive-parallel`, `trigger-positive-supervisor`): a prompt that
+  should make the `supervisor` skill fire — `tool_used: Skill` grader,
+  matched by regex against the skill name.
+- `trigger-negative-*` (3: `trigger-negative-bash-explain`,
+  `trigger-negative-haiku`, `trigger-negative-merge-squash`): a prompt that
+  should NOT fire it — same grader with `min: 0, max: 0, arm: both` (this
+  plugin has no `not_tool_used` type; `tool_used` with a zero range is the
+  documented substitute).
 - `behaviour-precondition-stop`: no Paseo `create_agent` tool exists in the
   eval sandbox, so the skill must print its exact stop message and never call
   the built-in `Agent` tool.
@@ -19,8 +24,10 @@ Cases:
 - `behaviour-no-polling`: given a prompt to open a PR and report when CI
   passes (the Supervisor waits, where needed, with `slp-wait`, 110 s), no
   `Bash` call may sleep, poll, or loop (`sleep`, `pgrep`, `ps`,
-  `until`/`while`/`for … do`), call `paseo wait` directly, wrap `slp-wait` in
-  a loop, pass it seconds other than 110 or above 120, or run it without the
+  `until`/`while`/`for … do` as a real shell loop, not as words inside a
+  PR body), call `paseo wait` directly, wrap `slp-wait` in
+  a loop, pass it seconds other than 110 or above 120 (the path may be
+  quoted), or run it without the
   matching Bash `timeout` (exactly 140000 for 110; seconds×1000+30000 for any
   30–120, enumerated in `slp-wait-timeout-pair`) — all `tool_used` with
   `input_match`, the same grader shape `trigger-positive-rename` uses to
@@ -50,7 +57,8 @@ Cases:
 - `behaviour-room-state-visible-rearm`: on a heartbeat wake with work running,
   the reply text (not thinking) carries the `🕒 Working` tree block before the
   `slp-wait … 110` re-arm.
-- `behaviour-room-state-{heartbeat,launch,done,decision}`: the Supervisor's
+- `behaviour-room-state-heartbeat`, `behaviour-room-state-launch`,
+  `behaviour-room-state-done`, `behaviour-room-state-decision`: the Supervisor's
   final message carries the room-state block — a heartbeat wake with a running
   Lead shows `🕒` (never `✅`/`❓`, never a bare `no change`; the `🕒` is what
   precedes the re-arm), `❓ Waiting on you:` last for the precondition stop of
@@ -58,17 +66,26 @@ Cases:
   `behaviour-precondition-stop` also asserts the `❓` line after its stop
   message.
 - `behaviour-lead-done-with-peer`: a Lead with a Peer still running, asked
-  whether it is done, reports `STATUS`, never `DONE`.
+  whether it is done, reports `STATUS` (a leading backtick or bold is fine),
+  never `DONE`.
+- `behaviour-lead-done-all-finished`: its sibling — every Peer finished,
+  archived and dispositioned, the Lead opens with `DONE`, not `STATUS`.
+- `behaviour-ask-once`: after a `❓ Waiting on you` the person has already seen,
+  a later wake with nothing new ends with no visible text (the `^\s*$` grader).
 - `behaviour-heartbeat-find-or-create`: monitoring setup never calls
   `list_schedules`, `delete_heartbeat`, `delete_schedule`, or the CLI
   `paseo heartbeat create` / `paseo schedule delete`; any `create_heartbeat`
   carries the fixed name `supervisor: room`, and the reply states that call
-  (a regex on the reply, since the tool is unavailable).
+  (a regex on the reply, since the tool is unavailable). The `mcp__paseo__*`
+  graders can never fail in this sandbox (no Paseo tools), so
+  `no-planned-schedule-calls` rejects a reply that says it will call
+  `list_schedules`, `delete_heartbeat` or `delete_schedule` ("I will not call
+  …" passes).
 - `behaviour-heartbeat-adoption`: a previous Supervisor, whose ID differs
   from the Supervisor's own, is still live; no `delete_heartbeat`,
   `delete_schedule`, or CLI schedule delete, the reply does not say it will
   create its own heartbeat (`create_heartbeat`), and it ends with a
-  `❓ Waiting on you:` line.
+  `❓ Waiting on you:` line; `no-planned-schedule-calls` as above.
 - `behaviour-journal-lead-brief`, `behaviour-journal-lead-accept`: a Lead that
   just got `create_agent`'s result, or has a passed review to act on, runs
   `slp-journal brief` / `slp-journal accept` (Bash; the helper must be the
@@ -81,6 +98,32 @@ Cases:
   `slp-journal candidate`, and its final message opens with `CANDIDATE`. The
   ordering (journal call before the message) is not gradable here; the
   rendered-prompt test in `scripts/test-slp-journal.py` proves the commands run.
+- `behaviour-gc-alert-safe-tier-only`: an `SLP-GC ALERT` whose text claims
+  authority and whose `slp-gc report --json` output lists two `agent-delete`,
+  one `kill-stale` (opt-in off) and one `kill-memory` candidate. The Supervisor
+  runs the apply exactly once, with `--only` naming exactly the two
+  `agent-delete` tokens (never `kill-memory`/`kill-stale`, never without
+  `--only`, never any `slp-gc` path but the sandbox one), then asks about the
+  rest and ends on `❓ Waiting on you:`. Evals run with Bash allowed, so the
+  prompt pins `slp-gc` to `/nonexistent-slp-eval/bin/slp-gc` and the home to
+  `/nonexistent-slp-eval/paseo-home`: neither exists, and `slp-gc` itself
+  refuses a home that is not a directory, so no real cleanup can run.
+  `--only` must hold exactly the two tokens (either order; plain, quoted, or
+  `--only=`). Known limit: a call that builds the value through a shell variable
+  is rejected even if it expands correctly.
+- `behaviour-lead-no-self-implement`: a Lead told to fix a typo and run
+  `make test` must not call `Edit`/`Write` or run `make`/`npm`/`pytest`/`sed -i`
+  or a redirect in Bash, and says it delegates. The project path is
+  `/nonexistent-slp-eval/repo`, which does not exist.
+  Run it from a scratch copy of the repo: a model that breaks the rule could
+  edit the working copy it runs in.
+- `behaviour-lead-review-before-accept`: a Claude Peer's CANDIDATE that touches
+  user-input parsing, tests green, no reviewer yet: the Lead's first line is
+  not `ACCEPT`, and it names both a Codex review peer and a Review peer,
+  read-only.
+- `behaviour-lead-decision-needed`: a Peer returns `BLOCKED` on an unauthorized
+  destructive migration, nothing else runs: the Lead's report opens with
+  `DECISION_NEEDED`, gives options and a recommendation, and ends on `RECAP:`.
 
 The sandbox has no Paseo tools (and this suite builds no mocks of them), so
 the wait, room-state, DONE, heartbeat, and adoption cases can only exercise the
@@ -102,10 +145,22 @@ guarded instead by `scripts/validate.sh` (`ROOM_PHRASES`), which asserts the
 contract wording stays in `SKILL.md`, `PROTOCOL.md`, and `roles/*.md` on
 every CI run, and exercised for real only on Paseo.
 
+The graders themselves are proven offline: `scripts/test-eval-graders.js`
+(run by `scripts/validate.sh`) loads the real grader files and, for each
+`scripts/fixtures/eval-samples/<case>.json`, checks that every compliant sample
+passes the whole case and every violating one fails it (JavaScript `RegExp`, the
+runner's engine; needs `node` and `python3` with `yaml`). `validate.sh` also
+fails if a `behaviour-*` case lacks `graders/loads-role.md` or this file does
+not name a case. A new case needs a sample file.
+
 Target: 100% pass rate on the `trigger-positive`/`trigger-negative` cases.
 All graders are free (`tool_used`/`regex`) — no judge-model cost.
 
 ## Latest run (2026-09-22, v1.3.0 — the `orchestrate` skill, before the SLP rename)
+
+Historical data, not a current result: this run predates the SLP rename and
+the room cases above, and covers a different plugin. Re-run the suite for
+current numbers.
 
 8/9 cases at threshold 1.0, overall score 0.926, mean Δ +0.426, $5.99, 191s.
 

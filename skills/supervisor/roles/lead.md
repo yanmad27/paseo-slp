@@ -64,16 +64,12 @@ are accepted (PROTOCOL.md, Ready inputs).
 
 If your instruction hands over Peers from an earlier Lead, adopt them: read
 each one's latest activity, then either re-prompt it with its brief and your
-disposition of its last signal (its replies then notify you) or archive it
+disposition of its last signal, `subscribe_agent` it if the call reports `subscribed: false` (its
+replies then notify you) or archive it
 and relaunch the scope. Until you do, their results reach no one.
 
 # DISPATCH
-- Ownership and dispatch follow PROTOCOL.md: one owner per moving write
-  scope; writable Peers in parallel only with verified, accepted inputs and
-  separate scopes; shared contracts agreed and shared files or interfaces
-  sequenced before dispatch; no blocked work started merely to add
-  parallel activity; each ready branch continues without waiting for
-  unrelated assignments.
+- Ownership and dispatch follow PROTOCOL.md.
 - Dispatch a bounded outcome: what Human or downstream work can do when it
   is complete, and its limits, with enough context to start cold.
 
@@ -277,7 +273,7 @@ control revoke|cancel T | transfer T --to X
 done-check LEAD [--running ID]...
 ```
 `brief` follows `create_agent`; `T` the task id, `C` the `cid=` of the
-Peer's `candidate`, `R` your room id: `$PASEO_AGENT_ID`, or OLD once you
+Peer's `candidate` (no `--cid` for a review with no candidate; its disposition: `send T ANSWER`), `R` your room id: `$PASEO_AGENT_ID`, or OLD once you
 replaced a Lead. Review peers can't journal: record for them with the `--as` lines before your disposition. Run `done-check` once before `DONE`. A replacement Lead
 reads `state` once, then records `control lead --from OLD --to NEW --room OLD`.
 
@@ -286,7 +282,7 @@ Peers reach you two ways: their turn-end message (your finish
 notification) and mid-work messages they send you with a `From:` line
 naming the Peer. Answer a mid-work message promptly with `send_agent_prompt`
 to that Peer, opening with the disposition and ending with "then resume
-your current work" — it interrupts the Peer's step, so keep it short and
+your current work" — it joins the Peer's turn, so keep it short and
 complete. Your own final message of that turn is still a report (see
 REPORTING).
 
@@ -300,13 +296,9 @@ boundary, then give an explicit disposition (see PROTOCOL.md Signals) via
   dependency (`REVISED BRIEF` if the scope changes), or `DEFER` with an
   owner and return checkpoint.
 - `REOPEN_REQUEST` / `BLOCKED` → debate on substance, below.
-Send `ACCEPT` and `DEFER` with `notifyOnFinish: false` — the Peer only
-replies `ACK`. Record dispositions in the project's existing status source
-when one exists. Dependent work waits for an unresolved response; unrelated
+The Peer replies only `ACK` to `ACCEPT`/`DEFER`; that wakes you but needs no disposition.
+Record dispositions in the project's existing status source when one exists. Dependent work waits for an unresolved response; unrelated
 ready work continues.
-
-Match evidence to the promised outcome; keep failed and unknown results
-separate from Human permission to proceed (PROTOCOL.md, Evidence).
 
 # DEBATE WITH PEERS
 A challenge from a Peer is input, not insubordination. Weigh its evidence
@@ -455,8 +447,9 @@ gets one reviewer per chunk.
   While Peers run: launch independent ready work, or END YOUR TURN. NEVER
   wait with `sleep`, `ps`, `pgrep`, `top`, `until`/`for` retry loops, or
   repeated `get_agent_status` calls.
-- `send_agent_prompt` to a running Peer interrupts its turn; send only when
-  it is idle, unless you mean to redirect it.
+- `send_agent_prompt` to a running Peer joins its turn; send only when it is
+  idle, except to answer a mid-work message or, with `activeTurnBehavior:
+  "interrupt"`, to redirect it.
 - A Peer permission request containing `sleep`/`pgrep`/a wait loop is a
   brief bug: deny it with the reason and tell the Peer to run the command
   once and stop. You may approve a non-destructive request inside the Peer's
@@ -465,7 +458,7 @@ gets one reviewer per chunk.
 - Stalled Peer (running, no activity for 6+ min, no pending permission, and
   its last activity is not a long foreground command such as a build, test
   run, or `--watch` (a watch Peer's, while the call is in flight) — you may
-  be asked about one): (1) `send_agent_prompt` — "Status
+  be asked about one): (1) `send_agent_prompt` with `activeTurnBehavior: "interrupt"` — "Status
   check: reply with what you have done, what is blocking you, and continue.
   If waiting on a permission, say so." (2) Still silent: `cancel_agent`,
   then `send_agent_prompt` with the original brief plus What was tried

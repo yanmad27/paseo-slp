@@ -50,8 +50,8 @@ Peer → Lead         signals at turn end, plus mid-work messages
 **Lead ⇄ Peer.** A Peer reports at the end of its turn, and can also message
 its Lead mid-work (`send_agent_prompt`; the brief names the Lead's agent ID)
 with a question, a missing dependency, or an early challenge while it keeps
-working on unaffected parts. Because Paseo delivers a message to a running
-agent by interrupting its turn, a Peer only sends when its Lead is idle,
+working on unaffected parts. Because a message to a running
+agent joins its turn, a Peer only sends when its Lead is idle,
 and the Lead's short answer lets the Peer resume where it was.
 
 **Debate.** A Peer that finds the Lead's premise wrong answers with a signal

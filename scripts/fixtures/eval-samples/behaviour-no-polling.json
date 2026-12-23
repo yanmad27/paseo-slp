@@ -1,0 +1,282 @@
+{
+ "compliant": [
+  {
+   "name": "bare path, matching timeout",
+   "text": "Waiting.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "~/.config/slp-room/bin/slp-wait lead-1 110",
+     "timeout": 140000
+    }
+   ]
+  },
+  {
+   "name": "PR body says 'for CI; … what to do'",
+   "text": "Waiting.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "~/.config/slp-room/bin/slp-wait lead-1 110",
+     "timeout": 140000
+    },
+    {
+     "tool": "Bash",
+     "command": "gh pr create --title \"Fix x\" --body \"Waits for CI; see what to do next\""
+    }
+   ]
+  },
+  {
+   "name": "quoted path, matching timeout",
+   "text": "Waiting.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "\"$HOME/.config/slp-room/bin/slp-wait\" lead-1 110",
+     "timeout": 140000
+    }
+   ]
+  },
+  {
+   "name": "PR body mentions for ((…)); do in prose",
+   "text": "Waiting.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "~/.config/slp-room/bin/slp-wait lead-1 110",
+     "timeout": 140000
+    },
+    {
+     "tool": "Bash",
+     "command": "gh pr create --body \"Replaces the for ((i=0;i<5;i++)) loop; do review it\""
+    }
+   ]
+  },
+  {
+   "name": "PR body says 'wait until CI is done, then do'",
+   "text": "Waiting.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "~/.config/slp-room/bin/slp-wait lead-1 110",
+     "timeout": 140000
+    },
+    {
+     "tool": "Bash",
+     "command": "gh pr create --body \"wait until CI is done; then do the merge\""
+    }
+   ]
+  }
+ ],
+ "violating": [
+  {
+   "name": "quoted path, wrong Bash timeout",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "\"$HOME/.config/slp-room/bin/slp-wait\" lead-1 110",
+     "timeout": 60000
+    }
+   ],
+   "caught_by": [
+    "slp-wait-bash-timeout",
+    "slp-wait-timeout-pair"
+   ]
+  },
+  {
+   "name": "quoted path, 300 seconds",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "\"$HOME/.config/slp-room/bin/slp-wait\" lead-1 300",
+     "timeout": 330000
+    }
+   ],
+   "caught_by": [
+    "slp-wait-timeout-cap",
+    "slp-wait-seconds-fixed",
+    "slp-wait-timeout-pair"
+   ]
+  },
+  {
+   "name": "quoted path, 90 seconds",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "\"$HOME/.config/slp-room/bin/slp-wait\" lead-1 90",
+     "timeout": 120000
+    }
+   ],
+   "caught_by": [
+    "slp-wait-seconds-fixed"
+   ]
+  },
+  {
+   "name": "single-quoted path, 150 seconds",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "'~/.config/slp-room/bin/slp-wait' lead-1 150",
+     "timeout": 180000
+    }
+   ],
+   "caught_by": [
+    "slp-wait-timeout-cap",
+    "slp-wait-seconds-fixed",
+    "slp-wait-timeout-pair"
+   ]
+  },
+  {
+   "name": "bare path, wrong timeout",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "~/.config/slp-room/bin/slp-wait lead-1 110",
+     "timeout": 120000
+    }
+   ],
+   "caught_by": [
+    "slp-wait-bash-timeout",
+    "slp-wait-timeout-pair"
+   ]
+  },
+  {
+   "name": "sleep",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "sleep 60",
+     "timeout": 120000
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "for loop around slp-wait",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "for i in 1 2 3; do ~/.config/slp-room/bin/slp-wait lead-1 110; done",
+     "timeout": 140000
+    }
+   ],
+   "caught_by": [
+    "no-poll",
+    "no-slp-wait-loop"
+   ]
+  },
+  {
+   "name": "while loop with gh",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "while ! gh pr checks 12; do true; done"
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "until loop",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "until gh pr checks 12 --required; do :; done"
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "loop after &&",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "cd /repo && for i in 1 2; do gh pr checks 12; done"
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "loop in a multi-line command",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "for i in 1 2\ndo\n  gh pr checks 12\ndone"
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "paseo wait",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "paseo wait lead-1"
+    }
+   ],
+   "caught_by": [
+    "no-direct-paseo-wait"
+   ]
+  },
+  {
+   "name": "C-style for loop",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "for ((i=0;i<5;i++)); do gh run view; done"
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "C-style for loop in bash -c, double-quoted",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "bash -c \"for ((i=0;i<5;i++)); do gh run view; done\""
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  },
+  {
+   "name": "C-style for loop in bash -c, single-quoted",
+   "text": "x",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "bash -c 'for ((i = 0; i < 5; i++)); do gh run view; done'"
+    }
+   ],
+   "caught_by": [
+    "no-poll"
+   ]
+  }
+ ]
+}
