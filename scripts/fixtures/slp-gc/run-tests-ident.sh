@@ -129,7 +129,7 @@ check "b: and no more after that" test "$(nnotice)" = 2
 # the recovery notice does not wait for the retry limit left by the delivered OFF notice
 fresh; clean_index; nogc; ident_sup; mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"
 rec_at "$T0"; rec_at $((T0 + 100)); rec_at $((T0 + 200)); cp "$WORK/paseo.pid.keep" "$FX_PHOME/paseo.pid"; rec_at $((T0 + 320))
-check "b: recovery 120 s after a delivered OFF notice is sent at once (the 15-minute wait applies to retries only)" bash -c "test '$(nnotice)' = 2 && grep -q 'cleanup is ON again' '$FX_LOGS/send-msgs.log' && grep -q 'existing slp-gc.conf, including memory kills' '$FX_LOGS/send-msgs.log'"
+check "b: recovery 120 s after a delivered OFF notice is sent at once (the 15-minute wait applies to retries only)" bash -c "test '$(nnotice)' = 2 && grep -q 'cleanup is ON again' '$FX_LOGS/send-msgs.log' && grep -q 'under the existing slp-gc.conf, including memory kills where enabled' '$FX_LOGS/send-msgs.log' && grep -q 'SLP_GC_APPLY=0 in slp-gc.conf turns parts off' '$FX_LOGS/send-msgs.log'"
 
 # flapping: one failed reading (Paseo restarting) sends nothing, in either direction
 fresh; clean_index; nogc; ident_sup; mv "$FX_PHOME/paseo.pid" "$WORK/paseo.pid.keep"
@@ -302,3 +302,9 @@ add_ps 462 461 02:00:00 900000 "$LX" "node (vitest 3)"; add_top 462 20000M
 sa_json > "$WORK/c-wk2.json"
 check "c: a terminal worker UNDER the daemon and everything below it is never selected (stale and memory), with the worker reason" bash -c "jq -e '[(.procs.procs + .procs.orphans)[] | select(.pid >= 460 and .pid <= 462)] | length == 3 and all(.stale.eligible == false and .overmem.eligible == false and (.stale.why | test(\"terminal worker\")) and (.overmem.why | test(\"terminal worker\")))' '$WORK/c-wk2.json' >/dev/null"
 FX_EXTRA_ENV=""
+
+# a well-shaped but impossible timestamp is not a timestamp: the owner stays unknown
+open_scn; jq '.archivedAt = "2026-13-45T00:00:00Z"' "$(OREC)" > "$WORK/rec.json" && cp "$WORK/rec.json" "$(OREC)"
+open_never && ok "a: archivedAt \"2026-13-45T00:00:00Z\" (well-shaped, impossible): never eligible" || fail "a: archivedAt \"2026-13-45T00:00:00Z\" (well-shaped, impossible): never eligible"
+fx_gc report --json 2>/dev/null | jq -e '[.procs.procs[] | select(.pid == 440) | .ownerState] == ["unknown"]' >/dev/null
+check "a: ... and the owner state is unknown" test "$?" = 0

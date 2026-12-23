@@ -1563,7 +1563,7 @@ ident_notice() {   # uses $T/procs.json of this tick
   if [ "$ok" = true ]; then
     if [ "$st_state" = failed ] && [ "$notified" = true ]; then kind="ON again"; text="slp-gc cleanup is active again: Paseo is identified for this home."
       [ "$(printf '%s' "$st" | jq -r '.inferred // false')" != true ] || text="$text Earlier ticks were refused (see actions.log in the slp-gc state dir)."
-      text="$text It acts again under the existing slp-gc.conf, including memory kills where enabled (they can stop processes of agents that are still open); run the read-only report first."
+      text="$text Cleanup acts again from this tick under the existing slp-gc.conf, including memory kills where enabled (they can stop processes of agents that are still open). The read-only report shows what it selects; SLP_GC_KILL_MEMORY=0, SLP_GC_KILL_STALE=0 or SLP_GC_APPLY=0 in slp-gc.conf turns parts off."
     else st_state=ok; n=0; since="$NOW"; notified=false; fi
   else
     if [ "$st_state" != failed ]; then st_state=failed; n=1; since="$NOW"; notified=false; last=0

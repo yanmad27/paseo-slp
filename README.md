@@ -629,6 +629,8 @@ environment-only rows are not added to the ledger. Limit: a row that an app-mode
 tick already promoted from the environment into the ledger is not distinguishable
 in the ledger and can still qualify in this mode if its owner is archived.
 
+After an upgrade, cleanup that was inactive on a machine like this (identification used to fail silently) starts acting again under the existing `slp-gc.conf`, including memory kills where `SLP_GC_KILL_MEMORY=1`, which can stop processes started by agents that are still open; check first with `slp-gc report` (read-only) and turn parts off with `SLP_GC_KILL_MEMORY=0`, `SLP_GC_KILL_STALE=0` or `SLP_GC_APPLY=0` in `slp-gc.conf`. A machine that only ran report-only ticks before the upgrade gets no "active again" notice for that, because nothing recorded the earlier failures.
+
 **Test mode.** With `SLP_GC_TEST=1` (fixtures only) an unset notifier, `paseo`
 CLI or `kill` override falls back to an inert no-op — never `osascript`, `PATH`,
 the ambient `PASEO_CLI`, the Paseo.app bundle, a real `kill` binary or a terminating
