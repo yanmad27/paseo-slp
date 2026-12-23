@@ -130,7 +130,9 @@ options:
   --apply                  reclaim via Paseo's own CLI: `schedule delete` (completed room schedules)
                            and `agent delete` (archived >= 14 d, all checks pass); refused (exit 3)
                            unless the Supervisor from paseo.pid is proven to serve this home
-  --kill-stale-processes   with --apply: SIGTERM single orphaned pids (ppid 1, or parent not Paseo), and
+  --kill-stale-processes   with --apply: SIGTERM single orphaned agent-family pids (ppid 1, or parent not Paseo) whose
+                           owning agent is proven archived or missing (a live, unknown or absent owner never qualifies,
+                           also at ppid 1; "missing" needs a complete agent index), and
                            orphaned agent descendants (ppid 1, proven by the lineage ledger or by
                            PASEO_HOME + PASEO_AGENT_ID, dev-tool comm, orphaned (ledger ppid-1 first-seen) for SLP_GC_ORPHAN_MIN_AGE_MIN)
   --kill-over-memory       with --apply: SIGTERM one process above SLP_GC_MEM_KILL_MB: a descendant below
@@ -237,10 +239,10 @@ def mb1: (. * 10 | round) / 10;
 # one agent record (a file argument) -> a flat object; anything odd is ok:false with a reason.
 # strict = every key the deletion rule depends on is present with the right type.
 # record only needs the owner states (id, archivedAt): a much lighter pass than AGENT_JQ
-AGENT_LIGHT_JQ='{path: input_filename} + (
+AGENT_LIGHT_JQ="$JQ_COMMON"'{path: input_filename} + (
   if type != "object" then {ok: false, reason: "not a JSON object"}
   elif (.id | type) != "string" or (.id | length) == 0 then {ok: false, reason: "missing id"}
-  else {ok: true, id: .id, archivedAt: (.archivedAt // null), unarchived: ((has("archivedAt") | not) or .archivedAt == null), provider: (.provider // null),
+  else {ok: true, id: .id, archivedAt: (.archivedAt // null), archivedEpoch: (.archivedAt | iso_epoch), unarchived: ((has("archivedAt") | not) or .archivedAt == null), provider: (.provider // null),
         lastUserMessageAt: (.lastUserMessageAt // null), lastActivityAt: (.lastActivityAt // null), attentionReason: (.attentionReason // null)} end)'
 AGENT_JQ="$JQ_COMMON"'
 {path: input_filename} + (
@@ -320,7 +322,12 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
 | ($rows | map({key: (.pid | tostring), value: .}) | from_entries) as $byPid
 | ($envtxt | split("\n") | map(select(length > 0) | split("\t")) | map({key: .[0], value: {agent: (if .[1] == "-" then null else .[1] end), home: .[2], read: (.[3] == "1")}}) | from_entries) as $envBy
 | ($toptxt | split("\n") | map(select(length > 0) | split(" ")) | map({key: .[0], value: {mem: (.[1] | tonumber), cmprs: (.[2] | tonumber)}}) | from_entries) as $topBy
-| ($agentIdx | map(select(.ok)) | map({key: .id, value: (if .archivedAt != null then "archived" else "live" end)}) | from_entries) as $ownerBy
+# owner state per agent id: a record counts as archived only when archivedAt is a timestamp the delete rule would accept ("", 0, true,
+# {} and other odd values are unknown); several records with the same id: live if any is live, archived only if all are, else unknown
+| ($agentIdx | map(select(.ok)) | group_by(.id)
+    | map((map(if .archivedAt == null then "live" elif .archivedEpoch != null then "archived" else "unknown" end)) as $st
+          | {key: .[0].id, value: (if ($st | index("live")) != null then "live" elif ($st | all(. == "archived")) then "archived" else "unknown" end)})
+    | from_entries) as $ownerBy
 | ($agentIdx | map(select(.ok | not)) | length) as $nbad
 | ($rows | map(. + {class: (.cmd | classify)})) as $cl
 | ($cl | map({key: (.pid | tostring), value: .}) | from_entries) as $clBy
@@ -342,7 +349,7 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
     | ($topBy[($r.pid | tostring)]) as $tp
     | {pid: $r.pid, ppid: $r.ppid, pgid: $r.pgid, lstart: $r.lstart, etime_s: $r.etime_s,
        class: $class, exe: ($r.cmd | split(" ") | .[0] | base), owner: $owner,
-       ownerState: (if $owner == null then null elif ($agentIdx | length) == 0 or (($agentIdx | map(select(.ok)) | length) == 0) then "unknown" else ($ownerBy[$owner] // (if $nbad > 0 then "unknown" else "missing" end)) end),
+       ownerState: (if $owner == null then null elif ($agentIdx | length) == 0 or (($agentIdx | map(select(.ok)) | length) == 0) then "unknown" else ($ownerBy[$owner] // (if ($nbad > 0 or ($idxOk | not)) then "unknown" else "missing" end)) end),
        envRead: $e.read, home: (if $e.read then $e.home else "unreadable" end),
        rss_mb: $r.rss_mb, mem_mb: (if $tp then $tp.mem else null end), cmprs_mb: (if $tp then $tp.cmprs else null end),
        footprint_mb: (if $tp then $tp.mem else $r.rss_mb end), footprintSource: (if $tp then "top" else "rss" end),
@@ -387,11 +394,11 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
        elif $p.home != "match" then {eligible: false, why: ("PASEO_HOME in the process env is \"" + $p.home + "\" (need match): cannot prove it belongs to this home")}
        elif $ud then {eligible: false, why: "daemon-owned (runs under the daemon): use `paseo agent stop`; never signalled by the stale rule"}
        elif ($p.ppid != 1) and (($famPids | index($p.ppid)) != null) then {eligible: false, why: ("parent pid " + ($p.ppid | tostring) + " is a live Paseo process: not orphaned")}
-       elif ($p.ppid != 1) and ($p.owner == null) then {eligible: false, why: "no PASEO_AGENT_ID owner and ppid != 1"}
-       elif ($p.ppid != 1) and ($p.ownerState != "archived" and $p.ownerState != "missing") then
-            {eligible: false, why: ("not orphaned: ppid " + ($p.ppid | tostring) + " and owner " + ($p.owner // "?") + " is " + ($p.ownerState // "?"))}
+       elif $p.owner == null then {eligible: false, why: "no PASEO_AGENT_ID owner: cannot prove its agent is archived or missing"}
+       elif ($p.ownerState != "archived" and $p.ownerState != "missing") then
+            {eligible: false, why: ("not stale: owner " + $p.owner + " is " + ($p.ownerState // "?") + " (only an archived or missing owner, proven from a complete agent index, qualifies; also at ppid 1)")}
        elif $p.etime_s < $minAge then {eligible: false, why: ("orphan signature but age " + ($p.etime_s | tostring) + "s < " + ($minAge | tostring) + "s")}
-       else {eligible: true, why: ("orphan: " + (if $p.ppid == 1 then "reparented to launchd (ppid==1)" else "parent is not a Paseo process and owner " + $p.owner + " is " + $p.ownerState end) + ", PASEO_HOME matches, age " + ($p.etime_s | tostring) + "s >= " + ($minAge | tostring) + "s")} end) as $stale
+       else {eligible: true, why: ("orphan: " + (if $p.ppid == 1 then "reparented to launchd (ppid==1)" else "parent is not a Paseo process" end) + ", owner " + $p.owner + " is " + $p.ownerState + ", PASEO_HOME matches, age " + ($p.etime_s | tostring) + "s >= " + ($minAge | tostring) + "s")} end) as $stale
     | ($p.class as $c | (["renderer","gpu","utility","agent-descendant"] | index($c)) != null) as $memclass
     | (if $p.footprint_mb <= $killMb then {eligible: false, why: ("footprint " + ($p.footprint_mb | tostring) + " MB <= " + ($killMb | tostring) + " MB")}
        elif $p.class == "app-main" or $p.class == "supervisor" then {eligible: false, why: "never killed: report only"}
@@ -423,7 +430,7 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
 # orphaned agent descendants: ppid 1, not a Paseo class, proven by a ledger row (pid+lstart) or by env PASEO_HOME + PASEO_AGENT_ID,
 # owner agent not live, and orphaned (ledger ppid-1 first-seen) for at least the minimum
 | def ost($o): if $o == null then null elif ($agentIdx | length) == 0 or (($agentIdx | map(select(.ok)) | length) == 0) then "unknown"
-    else ($ownerBy[$o] // (if $nbad > 0 then "unknown" else "missing" end)) end;
+    else ($ownerBy[$o] // (if ($nbad > 0 or ($idxOk | not)) then "unknown" else "missing" end)) end;
   (($final | map(select((.class | agentfam) and (.envRead | not))) | length) > 0) as $blindAgents
   | def ldead($o): if $blindAgents then false elif $o == null then false
     elif ($o | startswith("pid:")) then (($liveSet[($o | ltrimstr("pid:") | split("@") | (.[0] + "|" + (.[1:] | join("@"))))] == true) | not)
@@ -671,6 +678,9 @@ collect_listen() {  # pids listening on the port of "host:port"
 
 # Files are read in chunks; when jq stops on a bad file the chunk is redone file by file so only
 # the broken files are flagged. Any find/read error marks the index incomplete (apply is disabled).
+# exactly one row per listed file: jq prints nothing for an empty or whitespace-only file (exit 0) and several rows for a file with
+# several JSON values, so only a single output line counts; anything else is the caller's ok:false row for that file
+jq_one() { local out; out="$(jq -c "$@" 2>/dev/null)" || return 1; [ -n "$out" ] || return 1; case "$out" in *$'\n'*) return 1 ;; esac; printf '%s\n' "$out"; }
 extract_agents() {
   : > "$T/agents.jsonl"
   local files=() i=0 chunk f prog="$AGENT_JQ"
@@ -680,10 +690,12 @@ extract_agents() {
   read_nul files < "$T/agents.list"
   while [ "$i" -lt "${#files[@]}" ]; do
     chunk=("${files[@]:$i:200}")
-    if ! jq -c "$prog" "${chunk[@]}" > "$T/chunk.out" 2>/dev/null; then
+    # fast path: one row per file, in order (the paths of the rows are the chunk); otherwise redo file by file
+    if ! { jq -c "$prog" "${chunk[@]}" > "$T/chunk.out" 2>/dev/null \
+           && printf '%s\0' "${chunk[@]}" | cmp -s - <(jq -j '.path, "\u0000"' "$T/chunk.out" 2>/dev/null); }; then
       : > "$T/chunk.out"
       for f in "${chunk[@]}"; do
-        jq -c "$prog" "$f" 2>/dev/null || jq -nc --arg p "$f" '{path: $p, ok: false, reason: "invalid JSON"}'
+        jq_one "$prog" "$f" || jq -nc --arg p "$f" '{path: $p, ok: false, reason: "invalid JSON, empty, several values, or unreadable"}'
       done > "$T/chunk.out"
     fi
     cat "$T/chunk.out" >> "$T/agents.jsonl"
@@ -702,8 +714,8 @@ extract_schedules() {
   read_nul files < "$T/sched.list"
   for f in "${files[@]}"; do
     size="$(fsize "$f")"; is_uint "$size" || size=0
-    jq -c --arg path "$f" --argjson size "$size" --argjson now "$NOW" "$SCHED_JQ" "$f" 2>/dev/null \
-      || jq -nc --arg p "$f" --argjson size "$size" '{path: $p, size: $size, ok: false, reason: "invalid JSON"}'
+    jq_one --arg path "$f" --argjson size "$size" --argjson now "$NOW" "$SCHED_JQ" "$f" \
+      || jq -nc --arg p "$f" --argjson size "$size" '{path: $p, size: $size, ok: false, reason: "invalid JSON, empty, several values, or unreadable"}'
   done >> "$T/sched.jsonl"
   find "$PHOME/schedules" -mindepth 1 -maxdepth 1 -type l -print0 > "$T/sched.links" 2>/dev/null || idx_err "find (symlinks) over schedules/ failed"
   read_nul files < "$T/sched.links"
@@ -814,7 +826,7 @@ add_cwd_hints() {
   return 0
 }
 collect_procs() {  # $1 = 1: use the agents index for owner states
-  local pidfile listen pids p2
+  local pidfile listen pids p2 idxok
   collect_ps > "$T/ps.txt" || true
 
   pids="$(awk "$PSPAT" "$T/ps.txt")"; p2="$(orphan_env_pids "$T/ps.txt")"
@@ -830,10 +842,12 @@ collect_procs() {  # $1 = 1: use the agents index for owner states
   listen="$(printf '%s' "$pidfile" | jq -r 'if type == "object" then (.listen // "") else "" end' 2>/dev/null)"
   collect_listen "$listen" > "$T/listen.json"
   if [ "$1" = 1 ]; then cp "$T/agents.json" "$T/agents.idx"; else echo '[]' > "$T/agents.idx"; fi
+  # "missing" (no record) is only a proof when the agent index is complete: a failed find or an unreadable record leaves rows out
+  idxok=true; [ ! -s "$T/index.err" ] || idxok=false
   if ! jq -n --rawfile pstxt "$T/ps.txt" --rawfile envtxt "$T/env.txt" --rawfile toptxt "$T/top.txt" \
       --rawfile supLsof "$T/suplsof.txt" --slurpfile agentIdxF "$T/agents.idx" --slurpfile listenF "$T/listen.json" --argjson pidfile "$pidfile" \
       --argjson selfPid "$$" --arg invoker "${PASEO_AGENT_ID:-}" --argjson warnMb "$WARN_MB" --argjson killMb "$KILL_MB" \
-      --argjson homeDefault "$HOME_IS_DEFAULT" --slurpfile ledgerF "$T/ledger.json" \
+      --argjson homeDefault "$HOME_IS_DEFAULT" --argjson idxOk "$idxok" --slurpfile ledgerF "$T/ledger.json" \
       --argjson orphanComms "$(printf '%s\n' $KILL_COMMS | jq -Rn '[inputs]')" --argjson orphanMinAge $((ORPHAN_MIN_AGE_MIN * 60)) \
       --argjson treeWarn "$TREE_WARN_MB" --argjson ramMb "$RAM_MB" --argjson testWarn "$TEST_CONC_WARN" \
       --argjson now "$NOW" --argjson wantLedger "$([ "$WANT_LEDGER" = 1 ] && echo true || echo false)" --arg ledgerNote "$LEDGER_NOTE" --argjson ledgerCap "$(is_uint "$LEDGER_CAP" && [ "$LEDGER_CAP" -ge 1 ] && dec "$LEDGER_CAP" || echo 5000)" \

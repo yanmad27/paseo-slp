@@ -566,6 +566,14 @@ notification, no cleanup); it prints the Supervisor id and exits 0 delivered,
 3 nothing sent on purpose (no open Supervisor, pending permission, delivery disabled), 1 not delivered (send failed, or the ledger row could not be written).
 
 
+**What the stale rule needs.** `kill-stale` selects an agent-family process
+(an agent child, `slp-wait`, `paseo wait`) only when its owning agent
+(`PASEO_AGENT_ID`) is proven **archived** or **missing**, for every parent,
+including launchd (parent pid 1). An owner that is live, unknown, or absent from
+the environment is never eligible. "Missing" counts only when the agent index is
+complete: a failed `find` or an unreadable record makes the owner "unknown".
+Every signal is re-proved by a fresh evaluation just before it is sent.
+
 **Identification without an environment.** The Paseo app's own "Paseo Supervisor"
 process rewrites its title, so `ps -E` shows no environment for it. When its
 environment is unreadable, slp-gc accepts its home binding only if it holds

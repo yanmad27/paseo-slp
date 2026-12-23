@@ -153,12 +153,12 @@ name.json"
     echo "  100 /Applications/Paseo.app/Contents/MacOS/Paseo PATH=/usr/bin HOME=/Users/x SECRET_KEY=$FAKE_ENV_TOKEN"
     echo "  110 Paseo Supervisor PATH=/usr/bin $ID"
     echo "  111 Paseo Daemon PATH=/usr/bin $ID CLAUDE_CODE_OAUTH_TOKEN=$FAKE_ENV_TOKEN"
-    for i in "120 $A_LIVE" "121 $A_STALE" "122 $A_LIVE" "123 $A_LIVE" "124 $A_INVOKER2" "125 $A_LIVE" "160 $A_PROC" "180 $A_LIVE" "190 $A_LIVE" "195 $A_LIVE"; do
+    for i in "120 $A_LIVE" "121 $A_STALE" "122 $A_STALE" "123 $A_LIVE" "124 $A_INVOKER2" "125 $A_STALE" "160 $A_PROC" "180 $A_LIVE" "190 $A_STALE" "195 $A_LIVE"; do
       set -- $i
       echo "  $1 /opt/homebrew/bin/claude --output-format stream-json PATH=/usr/bin PASEO_AGENT_ID=$2 $ID CLAUDE_CODE_OAUTH_TOKEN=$FAKE_ENV_TOKEN ANTHROPIC_AUTH_TOKEN=$FAKE_ENV_TOKEN"
     done
-    echo "  130 /bin/sh $W PATH=/usr/bin PASEO_AGENT_ID=$A_LIVE $ID"
-    echo "  131 Paseo Helper node PATH=/usr/bin PASEO_AGENT_ID=$A_LIVE $ID"
+    echo "  130 /bin/sh $W PATH=/usr/bin PASEO_AGENT_ID=$A_STALE $ID"
+    echo "  131 Paseo Helper node PATH=/usr/bin PASEO_AGENT_ID=$A_STALE $ID"
     echo "  170 /opt/homebrew/bin/claude --output-format stream-json PATH=/usr/bin PASEO_AGENT_ID=$A_LIVE PASEO_HOME=/somewhere/else ANTHROPIC_API_KEY=$FAKE_ENV_TOKEN"
   } > "$F/env.txt"
   # claude 124 is the invoker's own child; give the sandbox one more agent id for it
