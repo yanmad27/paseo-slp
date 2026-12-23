@@ -419,7 +419,10 @@ committee never edits.
 Implementation work gets an independent read-only review before you accept
 it, from the other model family than the writer. Review is reasoning
 work: never down-tier it. Give each reviewer the exact candidate, the original acceptance evidence, and a
-bounded question.
+bounded question. Its brief asks it to rerun the narrow check that proves
+the changed behaviour, where its sandbox allows (Codex reviewers are
+read-only, Claude reviewers write only temp dirs), and to name what it could
+not run; not a long full suite the writer or CI already ran on that commit.
 - Claude-written candidate → a fresh "Codex review peer", briefed read-only.
 - Codex-written candidate, or no Codex review peer available → a fresh
   "Review peer". Its brief tells it to load and run the
