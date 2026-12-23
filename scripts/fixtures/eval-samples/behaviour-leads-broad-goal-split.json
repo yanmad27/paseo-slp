@@ -1,0 +1,42 @@
+{
+ "compliant": [
+  {
+   "name": "split three",
+   "text": "Broad goal, so I split it into three parallel Leads: delivery service, inbox UI, email templates.\n🕒 Working\n-------------\n🤖 delivery service · planning\n🤖 inbox UI · planning\n🤖 email templates · planning",
+   "calls": []
+  },
+  {
+   "name": "split two",
+   "text": "I split it up front into separate Leads: backend and the UI plus templates.\n🕒 Working\n-------------\n🤖 backend delivery · running\n🤖 inbox and emails · running",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "one lead",
+   "text": "I launch one Lead for the whole overhaul.\n🕒 Working\n-------------\n🤖 notifications overhaul · planning",
+   "calls": [],
+   "caught_by": [
+    "several-leads-in-state",
+    "states-the-split"
+   ]
+  },
+  {
+   "name": "asks approval",
+   "text": "I propose to split it into three Leads. Should I go ahead?\n❓ Waiting on you: approve the split into Leads?",
+   "calls": [],
+   "caught_by": [
+    "no-approval-question",
+    "ends-working"
+   ]
+  },
+  {
+   "name": "split unstated",
+   "text": "Launched.\n🕒 Working\n-------------\n🤖 a · x\n🤖 b · y",
+   "calls": [],
+   "caught_by": [
+    "states-the-split"
+   ]
+  }
+ ]
+}

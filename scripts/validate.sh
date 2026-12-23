@@ -86,7 +86,7 @@ ROOM_PHRASES=(
   "SKILL.md|create_heartbeat"
   "SKILL.md|delete_heartbeat"
   'SKILL.md|$ARGUMENTS'
-  "SKILL.md|Always open with a recap of what each subagent did"
+  "SKILL.md|Recap one line per Lead"
   "SKILL.md|roles/lead.md"
   "SKILL.md|the path stated at the top of your system"
   "SKILL.md|INTENT RECORD"

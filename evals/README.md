@@ -176,6 +176,24 @@ The Supervisor decides reversible choices and asks only when it must:
   and one bad hand-written sample reply each, in
   `scripts/test-room-state-graders.py`.
 
+## Parallel-Leads cases
+
+The Supervisor spreads requests over several Leads instead of queueing them
+on one. The reply text is graded (no Paseo tools in the sandbox); proven
+offline with samples in `scripts/fixtures/eval-samples/`:
+
+- `behaviour-leads-new-goal-midrun`: a new goal arrives while a Lead runs:
+  launch its own Lead now, no question, not queued on the running Lead, a
+  second `🤖` row in the `🕒` block.
+- `behaviour-leads-followup-owned-goal`: a correction on a goal an idle,
+  finished Lead owns goes to that Lead, with no new Lead and no question.
+- `behaviour-leads-split-message`: one message with two independent goals
+  becomes two Leads, no question.
+- `behaviour-leads-small-goal`: one small goal gets exactly one Lead.
+- `behaviour-leads-broad-goal-split`: one broad goal with separately
+  acceptable parts is split up front into several Leads; the split is stated
+  and no approval is asked.
+
 ## Latest run (2026-09-22, v1.3.0 — the `orchestrate` skill, before the SLP rename)
 
 Historical data, not a current result: this run predates the SLP rename and
