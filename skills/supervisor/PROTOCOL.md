@@ -329,24 +329,25 @@ target, so the Supervisor stops spinning.
 - **Failure and fix.** Lead hands a failed check's logs to a Peer for
   reading (Lead's investigation hard line) and the fix to a writer Peer; a
   fix push starts a new watch for the new run.
-- **Fallback.** If no Peer can hold the watch (the early-`BLOCKED` above), Lead does
-  not idle silently: it reports `STATUS: waiting on <job> — no watch Peer:
-  <reason>` with the PR or run ID. Nothing in the room runs then and the
-  Supervisor's spinner is off, as stated. The Supervisor
+- **Fallback.** If no Peer can hold the watch (the early-`BLOCKED` above), Lead
+  reports `STATUS: waiting on <job> — no watch Peer:
+  <reason>` with the PR or run ID. The Supervisor
   inspects only Lead and Peer status — it never runs `gh`, a watch, or any
-  CI command, and never reads CI logs. Its heartbeat turn ends on `🕒 Working`
-  (the Lead's row shows that STATUS) and says that no agent can hold the
-  wait. If the Lead has been idle 10+ minutes in that state, the Supervisor
-  prompts it once to try a watch Peer again.
+  CI command, and never reads CI logs. If nothing else in the room runs, its
+  spinner is off: its heartbeat turn ends on `🕒 Working` and says that no
+  agent can hold the wait; otherwise it keeps `slp-wait`ing on the running
+  agents. A Lead idle 10+ minutes in that state is prompted once, at its
+  next inspection, to try a watch Peer again.
   - **Registration window.** The seconds to about a minute after a push
     before GitHub registers checks cannot be held without `sleep` or a retry
-    loop: a stated fallback, not the normal path. On the watch Peer's "no checks registered
+    loop. On the watch Peer's "no checks registered
     yet" `REVIEW`, Lead reports
     `STATUS: waiting on CI — no watch Peer: checks not registered yet for
     <sha>`. For that reason the Supervisor's next heartbeat turn (not the
-    10-minute rule) prompts the Lead once to relaunch the watch Peer, and
-    until then each turn ends on `🕒 Working`. The no-spinner gap is up to
-    one heartbeat slot: normally 5 minutes or less, rarely about 10. Lead
+    10-minute rule; its next inspection if other agents run) prompts the
+    Lead once to relaunch the watch Peer; with nothing else running, each
+    turn until then ends on `🕒 Working`, a no-spinner gap of up to one
+    heartbeat slot: normally 5 minutes or less, rarely about 10. Lead
     relaunches the watch once; if that again gets "no checks reported",
     Lead treats the commit as having no CI (path filters, no trigger, or CI
     not configured) and proceeds without CI evidence only if its acceptance
