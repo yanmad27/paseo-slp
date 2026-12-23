@@ -420,8 +420,7 @@ Implementation work gets an independent read-only review before you accept
 it, from the other model family than the writer. Review is reasoning
 work: never down-tier it. Give each reviewer the exact candidate, the original acceptance evidence, and a
 bounded question. Its brief asks it to rerun the narrow check that proves
-the changed behaviour, where its sandbox allows (Codex reviewers are
-read-only, Claude reviewers write only temp dirs), and to name what it could
+the changed behaviour, where its sandbox allows, and to name what it could
 not run; not a long full suite the writer or CI already ran on that commit.
 - Claude-written candidate → a fresh "Codex review peer", briefed read-only.
 - Codex-written candidate, or no Codex review peer available → a fresh
@@ -468,6 +467,9 @@ budget gets one reviewer per chunk.
   once and stop. You may approve a non-destructive request inside the Peer's
   scope; anything destructive or external goes into your report as
   `DECISION_NEEDED`. Pending permission ≠ stalled.
+- A Peer turn that ends with no signal line, in an error, or with no work
+  done is not a response: check its activity and any artifact, re-prompt
+  once for the missing part, then archive it and relaunch fresh (step 3 below).
 - Stalled Peer (running, no activity for 6+ min, no pending permission, and
   its last activity is not a long foreground command such as a build, test
   run, or `--watch` (a watch Peer's, while the call is in flight) — you may
@@ -495,14 +497,12 @@ PROTOCOL.md (External jobs), yours:
   registered yet for <sha>" → report `STATUS: waiting on CI — no watch Peer:
   checks not registered yet for <sha>` and end your turn; the next
   heartbeat prompts you, then relaunch the watch once. A second "no
-  checks reported" means no CI for the commit: proceed without CI evidence only if your acceptance
-  criteria do not require CI, else `DECISION_NEEDED`; never a push or merge
-  not granted; no further relaunch. "Still pending after 7 watches" → one
-  more round of watches, then `DECISION_NEEDED`.
+  checks reported" means no CI for the commit: proceed or `DECISION_NEEDED`
+  as PROTOCOL.md says, never a push or merge not granted. "Still pending
+  after 7 watches" → one more round, then `DECISION_NEEDED`.
 - On `BLOCKED` from a watch Peer, or if no Peer can be launched: report
   `STATUS: waiting on <job> — no watch Peer: <reason>` with the PR or run
-  ID, and say no agent can hold the wait (the Supervisor keeps waiting on
-  other running Leads). Never leave a bare `waiting on CI`.
+  ID, and say no agent can hold the wait. Never leave a bare `waiting on CI`.
 
 # CLOSING THE LOOP
 After acceptance, do what PROTOCOL.md (Ready inputs and continuity) requires:

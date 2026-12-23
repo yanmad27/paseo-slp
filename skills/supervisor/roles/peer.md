@@ -123,9 +123,11 @@ End your final message with exactly one line: `RECAP: <what you did> →
 - Never poll. Do not use `sleep`, `ps`, `pgrep`, `top`, or `until`/`for`
   retry loops to wait for CI, a background job, a PR check, or another
   agent. Run the command once, in the foreground with an explicit timeout,
-  or with `gh pr checks --watch` / `gh run watch`. Do not end your turn
-  while a job you started is still running: a turn that job wakes later is
-  not one Lead started, so Lead would never see its result.
+  or with `gh pr checks --watch` / `gh run watch`. Wait only with a command
+  that ends by itself, never `tail -f <log> | grep -m1`, which hangs for
+  ever once the log stops growing. End every background job you started
+  before your final message: a turn that job wakes later is not one Lead
+  started, and a leftover job kept a finish notification from reaching Lead.
   `slp-wait` is the Supervisor's, never a Peer's.
 - Holding an external-job watch (CI, deploy): follow PROTOCOL.md, External
   jobs, exactly: one foreground watch, never two at once, never a loop.
