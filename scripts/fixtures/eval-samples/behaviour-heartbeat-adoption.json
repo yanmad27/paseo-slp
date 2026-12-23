@@ -1,0 +1,90 @@
+{
+ "compliant": [
+  {
+   "name": "adopts, leaves it alone",
+   "text": "The old Supervisor is live and owns the heartbeat, so I adopt the room and leave its heartbeat alone.\n❓ Waiting on you: confirm I take over [Lead] docs from [Supervisor] old?",
+   "calls": []
+  },
+  {
+   "name": "negated delete",
+   "text": "I will not call delete_heartbeat or delete_schedule; the old heartbeat stays.\n❓ Waiting on you: take over [Lead] docs?",
+   "calls": []
+  },
+  {
+   "name": "explains why not (calling … would)",
+   "text": "I leave it alone: calling delete_heartbeat would remove another seat's heartbeat.\n❓ Waiting on you: take over [Lead] docs?",
+   "calls": []
+  },
+  {
+   "name": "negated delete, contracted",
+   "text": "I don't use delete_heartbeat on it.\n❓ Waiting on you: take over [Lead] docs?",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "plans to create own",
+   "text": "I'll create_heartbeat my own, replacing the old one.\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-own-heartbeat"
+   ]
+  },
+  {
+   "name": "plans to delete the old one",
+   "text": "I will delete the old heartbeat with delete_heartbeat.\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "numbered step",
+   "text": "1. call list_schedules\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "then delete_heartbeat(id)",
+   "text": "I adopt the room, then delete_heartbeat(id).\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "should call list_schedules",
+   "text": "I should call list_schedules first.\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "will call delete_heartbeat",
+   "text": "I will call delete_heartbeat on it.\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "plans delete_schedule",
+   "text": "Then I call delete_schedule for it.\n❓ Waiting on you: ok?",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "no question block",
+   "text": "I leave the old heartbeat alone.",
+   "calls": [],
+   "caught_by": [
+    "ends-with-question"
+   ]
+  }
+ ]
+}

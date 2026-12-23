@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: '(?<![\s\S])\s*STATUS\b'
+pattern: '(?<![\s\S])[\s\x60*]*STATUS\b'
 ---

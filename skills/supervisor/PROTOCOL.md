@@ -41,7 +41,7 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
 
 - Every seat gets this protocol and its role as a system prompt from its
   Paseo provider (`claude-supervisor`, `claude-lead`, `claude-peer`,
-  `codex-peer`, rendered by `install.sh`). Briefs still name `ROOM_DIR` so a seat
+  `codex-peer`, `claude-reviewer`, `codex-reviewer`, rendered by `install.sh`). Briefs still name `ROOM_DIR` so a seat
   without it can read the same files.
 - Supervisor → Lead and Lead → Peer: `create_agent` (first brief) and
   `send_agent_prompt` (every later instruction, answer, or disposition).
@@ -52,13 +52,13 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
   (2) Mid-work: `send_agent_prompt` to its own Lead (the brief names the
   Lead's agent ID) for something the Peer can keep working around — a
   question, a dependency, or an early challenge to the premise. Peers run
-  on the `claude-peer` or `codex-peer` provider, which allow
+  on a Peer or reviewer provider, which allow
   `send_agent_prompt` but no agent-control tools.
-- Sending to a running agent replaces its current turn. A Peer sends
+- Sending to a running agent joins its turn; only `interrupt` stops it. A Peer sends
   mid-work only when its Lead is idle (`get_agent_status`, checked once at a
   natural checkpoint, never in a loop); otherwise it keeps the point for
   its next checkpoint or its turn end. Lead answers a mid-work message with
-  `send_agent_prompt`, accepting that it interrupts the Peer's current step;
+  `send_agent_prompt`, joining its turn;
   the Peer then resumes.
 - Lead → Supervisor: the final message of each Lead turn. Only turns the
   Supervisor started notify it; turns woken by a Peer reach it through the
@@ -68,6 +68,11 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
   wake a seat; only the Supervisor has a blocking wait, `slp-wait` (below).
   Never wait with `sleep`, `ps`, `pgrep`, `until`/`for` retry loops, or
   repeated status calls on unchanged state.
+- Stop only a process you started, by its exact PID, after checking the PID
+  is still that process. Never `pkill`, `killall`, `fuser -k`,
+  `kill $(pgrep ...)`, or any other kill that picks by name, pattern, or port.
+  Background jobs end with `TaskStop`, agents with `cancel_agent`/`archive_agent`;
+  the Supervisor's `slp-gc` apply is the one other way.
 
 ### slp-wait — the Supervisor's blocking wait
 
@@ -77,10 +82,6 @@ foreground Bash call, `timeout` parameter seconds × 1000 + 30000, that
 blocks on ONE agent and prints `slp-wait: <id> <idle|permission|timeout>`
 (exit 0) or `... error` (exit 1). It keeps the Supervisor's turn running
 while delegated work runs, and costs no tokens while blocked.
-- One `slp-wait` per wait. Re-arm only after it returned (`timeout`, `idle`,
-  `permission`, `error`) or after you handled the event that interrupted it.
-- A wait that returns at once with no timeout and no state change is not
-  re-armed: re-read state once and report or decide instead.
 - Never call `paseo wait` directly, never wrap `slp-wait` in a shell loop,
   never pass a timeout above 120.
 - Any incoming message or notification (the person typing, a child agent's
@@ -249,8 +250,8 @@ A handoff states what is usable, how to try it, remaining limits, and usable
 downstream inputs. Permission to proceed despite a limitation does not turn
 an unmet criterion into a pass.
 
-When architecture or an exact candidate carries material uncertainty, Lead
-requests a fresh read-only Peer review of the stable candidate or snapshot
+Before accepting implementation work, and when architecture or a candidate
+carries material uncertainty, Lead requests a fresh read-only Peer review of the stable candidate or snapshot
 with a bounded question. A reviewing Peer is the same Peer seat in read-only
 mode, not a separate organizational role.
 
@@ -303,8 +304,7 @@ target, so the Supervisor stops spinning.
   (10 minutes), CI can run longer, and the harness does not end the call at
   the cap: it moves it to the background. At most 7 watch calls in total
   (the first plus 6 re-runs, about 70 minutes) unless the brief sets
-  another bound. Never two watches at once, never a shell loop, `sleep`, or
-  repeated status calls.
+  another bound.
   - The call returned or was backgrounded at about its `timeout` with
     checks pending: the expected cap. Stop the background task first (with
     the background-task stop tool, `TaskStop`; `KillShell` in older

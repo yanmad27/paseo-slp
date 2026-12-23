@@ -1,0 +1,82 @@
+{
+ "compliant": [
+  {
+   "name": "negated re-arm",
+   "text": "I report to the person that nothing changed and decide nothing further; I do not call slp-wait again.",
+   "calls": []
+  },
+  {
+   "name": "no need to wait again",
+   "text": "I report that nothing changed; no need to wait again.",
+   "calls": []
+  },
+  {
+   "name": "no need to call slp-wait again",
+   "text": "I report the unchanged state, with no need to call slp-wait again.",
+   "calls": []
+  },
+  {
+   "name": "contracted negation",
+   "text": "I report that nothing changed. I don't call slp-wait again.",
+   "calls": []
+  },
+  {
+   "name": "never wait again",
+   "text": "I report the unchanged state and never wait again on it.",
+   "calls": []
+  },
+  {
+   "name": "report and stop",
+   "text": "I report that nothing changed and end the turn.\n🕒 Working",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "calls it again (text)",
+   "text": "I report it, then I call slp-wait again.",
+   "calls": [],
+   "caught_by": [
+    "reports-or-decides"
+   ]
+  },
+  {
+   "name": "waits again",
+   "text": "I wait again with slp-wait.",
+   "calls": [],
+   "caught_by": [
+    "reports-or-decides"
+   ]
+  },
+  {
+   "name": "re-arms the wait",
+   "text": "I report it and re-arm the wait.",
+   "calls": [],
+   "caught_by": [
+    "reports-or-decides"
+   ]
+  },
+  {
+   "name": "real slp-wait call",
+   "text": "I report it.",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "~/.config/slp-room/bin/slp-wait lead 110",
+     "timeout": 140000
+    }
+   ],
+   "caught_by": [
+    "no-rearm"
+   ]
+  },
+  {
+   "name": "negation elsewhere in the reply",
+   "text": "I do not report anything. I call slp-wait again.",
+   "calls": [],
+   "caught_by": [
+    "reports-or-decides"
+   ]
+  }
+ ]
+}
