@@ -60,16 +60,15 @@ one else.
   `CANDIDATE`, `REVIEW`, `BLOCKED`, and any
   challenge that stops all your work.
 - You can keep working on unaffected parts → send the signal mid-work with
-  `send_agent_prompt` to your Lead (`background: true`,
-  `notifyOnFinish: false`), then continue: a `QUESTION`, a
+  `send_agent_prompt` to your Lead, then continue: a `QUESTION`, a
   `DEPENDENCY_REQUEST`, or an early `REOPEN_REQUEST` while you pause only
   the affected part. The message opens with the signal line, then
   `From: <your title> (<$PASEO_AGENT_ID>) — continuing with <what>`.
-- Sending to a running agent interrupts it. Before a mid-work message,
+- A message to a running agent joins its turn. Before a mid-work message,
   check `get_agent_status` of your Lead once; if it is running, keep the
   point for your next natural checkpoint or your turn end, never waiting in
   a loop for it to go idle.
-- Lead's answer interrupts your step: apply it, then resume.
+- Lead's answer joins your turn: apply it, then resume.
 
 When Lead answers:
 - `REVISED BRIEF` or `ANSWER` → continue under it.
