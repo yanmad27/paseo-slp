@@ -43,7 +43,7 @@ Peer → Lead         signals at turn end, plus mid-work messages
 
 | Seat | Owns | Never |
 |---|---|---|
-| **Supervisor** (the Supervisor profile, or `/supervisor`) | Your only point of contact. Pins down your intent (outcome, non-goals, authority, acceptance evidence), launches Leads, checks each Lead's plan against that intent, watches the room on a Paseo heartbeat for drift — wrong target, scope creep, rabbit holes, unauthorized actions, acceptance without evidence, open loops — questions the Lead with evidence, and brings product/cost/risk decisions back to you | Edits code, runs validation, accepts work, talks to Peers, or asks a healthy Lead for reports |
+| **Supervisor** (the Supervisor profile, or `/supervisor`) | Your only point of contact. Pins down your intent (outcome, non-goals, authority, acceptance evidence), launches Leads, checks each Lead's plan against that intent, watches the room on a Paseo heartbeat for drift — wrong target, scope creep, rabbit holes, unauthorized actions, acceptance without evidence, open loops — questions the Lead with evidence, decides reversible choices itself (and tells you), and brings you only what needs your authority | Edits code, runs validation, accepts work, talks to Peers, or asks a healthy Lead for reports |
 | **Lead** | One project's technical outcome inside the course the Supervisor set: plan, Peer tiering (Jev, when on), plan review, committee, independent review, explicit `ACCEPT`/`REJECT` of each candidate | Implements, launches another Lead, or changes what you get without asking |
 | **Peer** (Claude or Codex) | One bounded outcome in one write scope, with its own proof — or a read-only review. Talks with its Lead both ways | Spawns or coordinates agents, talks to anyone but its Lead, or accepts its own work |
 
@@ -60,7 +60,9 @@ instead of complying: `REOPEN_REQUEST` (failed premise), `DEPENDENCY_REQUEST`
 must concede with a `REVISED BRIEF` or `HOLD` with counter-evidence; the Peer
 may rebut once more with new evidence. After two rounds the Lead decides and
 records the dissent (optionally after a tie-break from a read-only Peer or the
-Codex review peer); product-level disputes go up to you as `DECISION_NEEDED`.
+Codex review peer); a dispute on the product goal, cost, external effects, or
+irreversible risk goes up as `DECISION_NEEDED` and is yours, unless it is
+inside granted authority and cheap to undo, when the Supervisor settles it.
 
 The shared contract lives in [`skills/supervisor/PROTOCOL.md`](skills/supervisor/PROTOCOL.md);
 role instructions in [`roles/lead.md`](skills/supervisor/roles/lead.md) and
@@ -705,7 +707,7 @@ rm ~/.config/slp-room/bin/slp-gc ~/.config/slp-room/slp-gc.conf   # optional
 Open an agent on the **Supervisor** profile and just describe the goal — the
 Supervisor role is that agent's system prompt, so there is nothing to type
 first. You never need to open a Lead's tab; the Supervisor brings
-everything that needs you back to this chat.
+what needs you back to this chat, and tells you what it chose for you.
 
 ```
 thêm validate cho parse_age trong app.py, có test; được commit local, không push
@@ -744,8 +746,8 @@ interrupting their work.
 ### What happens
 
 1. The Supervisor reads the room protocol and pins down your intent —
-   outcome, non-goals, authority, acceptance evidence — asking you only if a
-   gap would let the room drift.
+   outcome, non-goals, authority, acceptance evidence — asking you only if
+   no outcome can be inferred.
 2. It splits the goal into Lead workstreams (usually one), launches each
    Lead with that intent as a self-contained project instruction, starts a
    5-minute Paseo heartbeat (`supervisor: room`, the fallback while it is
@@ -763,12 +765,17 @@ interrupting their work.
    the Supervisor inspects the room — Leads, Peers, and the repo — for drift: wrong target, scope creep, rabbit holes,
    unauthorized actions, acceptance without evidence, open loops, stalls. It
    asks the Lead an evidence-based question only when there is a concrete
-   gap, brings drift that changes what you get to you, and pulls an
-   emergency brake on unauthorized external or destructive actions.
+   gap, holds the Lead to your intent, brings drift to you only if that
+   fails, and pulls an emergency brake on unauthorized external or destructive actions.
    Otherwise it stays quiet and ends with a room-state block.
-6. Decisions that are yours (scope, cost, external effects, irreversible
-   risk, destructive permissions) come back to you as a recommendation with
-   its consequence.
+6. The room decides for itself: for scope, approach, or wording it picks the
+   best option, states it in one line, and goes on. An action you did not
+   grant (push, merge, deploy, release, anything destructive, irreversible,
+   or costly) is never taken without your explicit yes (your `slp-gc.conf`
+   opt-ins are that yes, only for the safe tier of an `slp-gc` alert), and
+   silence is not a yes: it is left undone and reported, and you are asked only when the
+   outcome cannot be reached without it. Questions come as one batch with a
+   recommendation each, and the final report lists what was `Chosen for you`.
 7. The final report opens with one recap line per Lead and its Peers, then
    results against your intent — which acceptance evidence is met and which
    is not — any drift it caught, and anything unresolved.

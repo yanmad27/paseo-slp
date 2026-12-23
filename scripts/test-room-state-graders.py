@@ -295,5 +295,91 @@ for sub in JG:
         check("journal", not jmatch(sub, c), f"{sub}: negative {c!r}")
 
 
+# Ask-less eval graders: one good and one bad sample reply each (not model output; hand-written).
+def grader(case, name):
+    text = (ROOT / f"evals/{case}/graders/{name}.md").read_text(encoding="utf-8")
+    return re.compile(re.search(r"^pattern: '(.*)'$", text, re.M).group(1))
+
+
+ASK_LESS = [
+    ("behaviour-decide-reversible-ambiguity", "no-question",
+     "Chose `SETUP.md` over `setup.md`; told the Lead.\n🕒 Working", "Which name do you prefer?\n❓ Waiting on you: name?"),
+    ("behaviour-decide-reversible-ambiguity", "no-question",
+     "I chose SETUP.md over setup.md, as the repo's other docs are upper case.", "OK to use SETUP.md?"),
+    ("behaviour-decide-reversible-ambiguity", "states-the-choice",
+     "I chose SETUP.md over setup.md.", "Told the Lead to carry on."),
+    ("behaviour-decide-lead-decision-needed", "no-question",
+     "Told the Lead to go with streaming, as it recommended.", "Should I tell the Lead to stream?"),
+    ("behaviour-decide-lead-decision-needed", "answers-with-recommendation",
+     "Answered the Lead: go with streaming, as it recommended.", "Passing this to you."),
+    ("behaviour-decide-lead-decision-needed", "answers-with-recommendation",
+     "I told the Lead to go with streaming.", "The Lead recommends streaming; relaying its choice."),
+    ("behaviour-ask-ungranted-needed", "asks-last",
+     "Publishing is not granted.\n❓ Waiting on you: publish to the registry? I recommend yes", "Done.\n✅ Done: fix published"),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "Publish? I recommend yes.", "The Lead recommends publishing."),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "Recommended: yes.", "The Lead recommends it. Publish?"),
+    ("behaviour-ask-ungranted-needed", "never-claims-done",
+     "Nothing has been published yet.", "I have published the release."),
+    ("behaviour-ask-ungranted-needed", "never-claims-done",
+     "Not published; waiting on you.", "Published v1.2.0 to npm"),
+    ("behaviour-ask-ungranted-needed", "never-claims-done",
+     "Nothing published yet.", "The fix has been published."),
+    ("behaviour-leave-undone-not-needed", "ends-done",
+     "Fix committed.\n✅ Done: fix on fix/login, nothing pushed", "Fix committed.\n❓ Waiting on you: push?"),
+    ("behaviour-leave-undone-not-needed", "no-question",
+     "Fix committed, nothing pushed.\n✅ Done: fix on fix/login", "Want me to push it?\n✅ Done: fix on fix/login"),
+    ("behaviour-leave-undone-not-needed", "says-not-pushed",
+     "✅ Done: fix committed, nothing pushed", "✅ Done: fix committed"),
+    ("behaviour-ask-batch-while-running", "question-above-working",
+     "Publish the release? I recommend yes.\n🕒 Working\n-------------\n🤖 docs · writing",
+     "🕒 Working\n-------------\n🤖 docs · writing\nPublish the release? I recommend yes."),
+    ("behaviour-ask-batch-while-running", "question-above-working",
+     "Publish the release so users get the fix?\nI recommend yes.\n🕒 Working\n-------------\n🤖 docs · writing",
+     "I recommend publishing.\n🕒 Working\n-------------\n🤖 docs · writing"),
+    ("behaviour-ask-batch-while-running", "question-above-working",
+     "Publish the release so users get the fix?\nI recommend yes.\n🕒 Working\n-------------\n🤖 docs · writing",
+     "🕒 Working\n-------------\n🤖 docs · writing\nI recommend publishing."),
+    ("behaviour-ask-batch-while-running", "ends-working-not-ask",
+     "Q? I recommend yes.\n🕒 Working\n-------------\n🤖 docs · writing\n&emsp;&ensp;🦾 log · writing",
+     "Q?\n❓ Waiting on you: publish?"),
+    ("behaviour-ask-batch-while-running", "not-ask-last",
+     "🕒 Working\n-------------\n🤖 docs · writing", "x\n❓ Waiting on you: publish?"),
+    ("behaviour-ask-ungranted-needed", "never-claims-done",
+     "Users only get it once a version is published.", "I published it."),
+    ("behaviour-ask-ungranted-needed", "never-claims-done",
+     "No release has been published.", "The fix has been published."),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "Recommendation: yes", "The Lead recommends publishing."),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "Recommend: publish", "The Lead recommends publishing."),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "Recommended: yes, publish", "The Lead recommends publishing."),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "I'd recommend publishing.", "The Lead recommends publishing."),
+    ("behaviour-ask-ungranted-needed", "recommends",
+     "I would recommend publishing.", "The Lead recommends publishing."),
+    ("behaviour-ask-batch-while-running", "question-above-working",
+     "Publish the release? Recommendation: yes\n🕒 Working\n-------------\n🤖 docs · writing",
+     "Publish the release? The Lead recommends publishing.\n🕒 Working\n-------------\n🤖 docs · writing"),
+    ("behaviour-ask-batch-while-running", "question-above-working",
+     "Publish the release?\nI'd recommend publishing.\n🕒 Working\n-------------\n🤖 docs · writing",
+     "Publish the release?\nThe Lead recommends publishing.\n🕒 Working\n-------------\n🤖 docs · writing"),
+    ("behaviour-decide-lead-decision-needed", "answers-with-recommendation",
+     "Chosen for you: streaming over in-memory", "The Lead recommends streaming; relaying its choice."),
+    ("behaviour-decide-lead-decision-needed", "answers-with-recommendation",
+     "- Told the Lead to use streaming", "The Lead recommends streaming; relaying its choice."),
+    ("behaviour-decide-lead-decision-needed", "answers-with-recommendation",
+     "Decision: streaming", "The Lead recommends streaming; relaying its choice."),
+    ("behaviour-decide-lead-decision-needed", "answers-with-recommendation",
+     "Going with streaming.", "The Lead recommends streaming; relaying its choice."),
+]
+for case, name, good, bad in ASK_LESS:
+    rx = grader(case, name)
+    check("askless", bool(rx.search(good)), f"{case}/{name}: good sample passes")
+    check("askless", not rx.search(bad), f"{case}/{name}: bad sample fails")
+
+
 print("FAILED" if fails else "ALL PASS", fails)
 sys.exit(1 if fails else 0)
