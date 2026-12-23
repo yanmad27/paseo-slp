@@ -129,8 +129,11 @@ usage: slp-gc [report|record|tick|test-alert] [options]
 options:
   --apply                  reclaim via Paseo's own CLI: `schedule delete` (completed room schedules)
                            and `agent delete` (archived >= 14 d, all checks pass); refused (exit 3)
-                           unless the Supervisor from paseo.pid is proven to serve this home
-  --kill-stale-processes   with --apply: SIGTERM single orphaned pids (ppid 1, or parent not Paseo), and
+                           unless the Supervisor from paseo.pid is proven to serve this home (its parent is the Paseo
+                           app, or launchd pid 1 with uid, start time, daemon, listener and home all proven; see README)
+  --kill-stale-processes   with --apply: SIGTERM single orphaned agent-family pids (ppid 1, or parent not Paseo) whose
+                           owning agent is proven archived or missing (a live, unknown or absent owner never qualifies,
+                           also at ppid 1; "missing" needs a complete agent index), and
                            orphaned agent descendants (ppid 1, proven by the lineage ledger or by
                            PASEO_HOME + PASEO_AGENT_ID, dev-tool comm, orphaned (ledger ppid-1 first-seen) for SLP_GC_ORPHAN_MIN_AGE_MIN)
   --kill-over-memory       with --apply: SIGTERM one process above SLP_GC_MEM_KILL_MB: a descendant below
@@ -155,6 +158,10 @@ env: SLP_GC_STATE_DIR (default ~/Library/Logs/slp-gc), SLP_GC_CONFIG (read by ti
 Memory footprint = top's MEM (physical footprint, what Force Quit shows; CMPRS is its compressed
 part), falling back to ps rss. Kills never touch the app main or the Supervisor; the stale rule
 never touches a process that runs under the daemon (use `paseo agent stop` for those). The daemon is reported, never memory-killed.
+When Paseo cannot be identified for the home, ALL cleanup is off: the text report and an --apply run open with
+"CLEANUP IS OFF: <reason>. What to do: ...", `report --json` has .cleanup {active, code, reason, hint}, and tick sends one
+status notice (SLP-GC NOTICE, never an alert, no authority) to the home's open Supervisor per change of state (off after
+3 failed ticks over 3 min; on again after an announced failure).
 Limits: a memory kill may end a live agent's allowlisted process over the threshold (opt-in); every signal is
 authorised by its own fresh evaluation (one evaluate-light old, bounded by SLP_GC_MAX_KILLS and the tick budget).
 EOF
@@ -237,10 +244,10 @@ def mb1: (. * 10 | round) / 10;
 # one agent record (a file argument) -> a flat object; anything odd is ok:false with a reason.
 # strict = every key the deletion rule depends on is present with the right type.
 # record only needs the owner states (id, archivedAt): a much lighter pass than AGENT_JQ
-AGENT_LIGHT_JQ='{path: input_filename} + (
+AGENT_LIGHT_JQ="$JQ_COMMON"'{path: input_filename} + (
   if type != "object" then {ok: false, reason: "not a JSON object"}
   elif (.id | type) != "string" or (.id | length) == 0 then {ok: false, reason: "missing id"}
-  else {ok: true, id: .id, archivedAt: (.archivedAt // null), unarchived: ((has("archivedAt") | not) or .archivedAt == null), provider: (.provider // null),
+  else {ok: true, id: .id, archivedAt: (.archivedAt // null), archivedEpoch: (.archivedAt | iso_epoch), unarchived: ((has("archivedAt") | not) or .archivedAt == null), provider: (.provider // null),
         lastUserMessageAt: (.lastUserMessageAt // null), lastActivityAt: (.lastActivityAt // null), attentionReason: (.attentionReason // null)} end)'
 AGENT_JQ="$JQ_COMMON"'
 {path: input_filename} + (
@@ -297,6 +304,7 @@ def classify:
   elif test("^Paseo Supervisor") then "supervisor"
   elif test("^Paseo Daemon") then "daemon"
   elif has("Paseo Helper") and has("terminal/terminal-worker-process.js") then "terminal-worker"
+  elif has("terminal-worker.mjs") and has("--paseo-terminal-worker") then "standalone-terminal-worker"
   elif has("node-entrypoint-runner.js") and test("dist/index\\.js wait ") then "paseo-wait"
   elif test("^(/[^ ]*/)?paseo( [^ ]+)* wait [0-9a-f-]{36}") then "paseo-wait"
   elif has("Paseo Helper (Renderer)") or (has("Paseo Helper") and has("--type=renderer")) then "renderer"
@@ -320,7 +328,12 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
 | ($rows | map({key: (.pid | tostring), value: .}) | from_entries) as $byPid
 | ($envtxt | split("\n") | map(select(length > 0) | split("\t")) | map({key: .[0], value: {agent: (if .[1] == "-" then null else .[1] end), home: .[2], read: (.[3] == "1")}}) | from_entries) as $envBy
 | ($toptxt | split("\n") | map(select(length > 0) | split(" ")) | map({key: .[0], value: {mem: (.[1] | tonumber), cmprs: (.[2] | tonumber)}}) | from_entries) as $topBy
-| ($agentIdx | map(select(.ok)) | map({key: .id, value: (if .archivedAt != null then "archived" else "live" end)}) | from_entries) as $ownerBy
+# owner state per agent id: a record counts as archived only when archivedAt is a timestamp the delete rule would accept ("", 0, true,
+# {} and other odd values are unknown); several records with the same id: live if any is live, archived only if all are, else unknown
+| ($agentIdx | map(select(.ok)) | group_by(.id)
+    | map((map(if .archivedAt == null then "live" elif .archivedEpoch != null then "archived" else "unknown" end)) as $st
+          | {key: .[0].id, value: (if ($st | index("live")) != null then "live" elif ($st | all(. == "archived")) then "archived" else "unknown" end)})
+    | from_entries) as $ownerBy
 | ($agentIdx | map(select(.ok | not)) | length) as $nbad
 | ($rows | map(. + {class: (.cmd | classify)})) as $cl
 | ($cl | map({key: (.pid | tostring), value: .}) | from_entries) as $clBy
@@ -333,6 +346,9 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
 | ($selfAnc | map($clBy[(. | tostring)]) | map(select(. != null and (.class | agentish))) | .[0]) as $selfAg
 | (if $selfAg then ($cl | map(select((chainc(.) | map(.pid) | index($selfAg.pid)) != null) | .pid)) else [] end) as $invSub
 | (if $selfAg then ("pid:" + ($selfAg.pid | tostring) + "@" + $selfAg.lstart) else null end) as $invOwnerPid
+# a terminal worker started with --paseo-terminal-worker (wherever it runs: parent 1 or under the daemon) and everything below it is never selected by any rule
+| ($cl | map(select(.class == "standalone-terminal-worker") | .pid)) as $tws
+| ($cl | map(select((chainc(.) | map(.pid)) as $c | ($tws | map(. as $w | ($c | index($w)) != null) | any)) | .pid)) as $twSub
 | ($cl | map(select(.class != null or ((chainc(.) | map(.class) | map(select(agentish)) | length) > 0)))) as $ours
 | ($ours | map(. as $r
     | ($envBy[($r.pid | tostring)] // {agent: null, home: "none", read: false}) as $e
@@ -342,38 +358,82 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
     | ($topBy[($r.pid | tostring)]) as $tp
     | {pid: $r.pid, ppid: $r.ppid, pgid: $r.pgid, lstart: $r.lstart, etime_s: $r.etime_s,
        class: $class, exe: ($r.cmd | split(" ") | .[0] | base), owner: $owner,
-       ownerState: (if $owner == null then null elif ($agentIdx | length) == 0 or (($agentIdx | map(select(.ok)) | length) == 0) then "unknown" else ($ownerBy[$owner] // (if $nbad > 0 then "unknown" else "missing" end)) end),
+       ownerState: (if $owner == null then null elif ($agentIdx | length) == 0 or (($agentIdx | map(select(.ok)) | length) == 0) then "unknown" else ($ownerBy[$owner] // (if ($nbad > 0 or ($idxOk | not)) then "unknown" else "missing" end)) end),
        envRead: $e.read, home: (if $e.read then $e.home else "unreadable" end),
        rss_mb: $r.rss_mb, mem_mb: (if $tp then $tp.mem else null end), cmprs_mb: (if $tp then $tp.cmprs else null end),
        footprint_mb: (if $tp then $tp.mem else $r.rss_mb end), footprintSource: (if $tp then "top" else "rss" end),
        cmd: $r.cmd,
-       protected: (if ($selfTree | index($r.pid)) != null then "in slp-gc'"'"'s own process tree"
+       protected: (if ($twSub | index($r.pid)) != null then "a terminal worker (--paseo-terminal-worker) or a process below it: never selected, whoever owns it"
+                   elif ($selfTree | index($r.pid)) != null then "in slp-gc'"'"'s own process tree"
                    elif $invoker != "" and $owner == $invoker then "belongs to the invoking agent"
                    elif ($invSub | index($r.pid)) != null then "in the invoking agent'"'"'s process subtree"
                    else null end)})) as $procs
 | ($procs | map(.pid)) as $famPids
-# identification of Supervisor + daemon + home binding
+# identification of Supervisor + daemon + home binding. The parent of the Supervisor is either the desktop app main ("app") or,
+# when Paseo was started without the app, launchd (pid 1: "standalone"). Standalone is accepted only with ALL of: the pid from
+# paseo.pid is titled Paseo Supervisor; its uid is ours and equals the uid in paseo.pid; it started no later than startedAt in paseo.pid
+# plus a few seconds (a one-sided guard against pid reuse); exactly one daemon child owning the listener; and the home positively
+# proven by the env (PASEO_HOME matches) or by lsof (writable daemon.log of this home), never "other". These facts are part of
+# this evaluation, so the recheck before each signal repeats them. Any other parent is refused.
 | ($pidfile | if type == "object" and (.pid | type) == "number" then . else null end) as $pf
 | ($procs | map(select(.class == "supervisor" and $pf != null and .pid == $pf.pid)) | .[0]) as $sup
 | ($procs | map(select(.class == "app-main")) | map(.pid)) as $apps
 | ($procs | map(select(.class == "daemon" and $sup != null and .ppid == $sup.pid))) as $daemons
-| (($supLsof | rtrimstr("\n") | split("\t")) as $sl | ($sl | length) == 2 and $sl[1] == "match" and $sup != null and $sl[0] == ($sup.pid | tostring)) as $lsofOk
-| {pidFile: ($pf != null), supervisor: ($sup != null and (($apps | index($sup.ppid)) != null)),
+| (($supLsof | rtrimstr("\n") | split("\t")) as $sl | if ($sl | length) == 2 and $sup != null and $sl[0] == ($sup.pid | tostring) then $sl[1] else null end) as $lsofRes
+| ($lsofRes == "match") as $lsofOk
+| ($sup != null and (($apps | index($sup.ppid)) != null)) as $underApp
+| ($sup != null and $sup.ppid == 1) as $atInit
+| (($supFacts | rtrimstr("\n") | split("\t")) as $sf | if $sup != null and ($sf | length) == 4 and $sf[0] == ($sup.pid | tostring) then $sf else null end) as $sf
+| (if $sf != null and ($sf[1] | test("^[0-9]+$")) then ($sf[1] | tonumber) else null end) as $supUid
+| (if $sf != null and ($sf[3] | test("^[0-9]+$")) then ($sf[3] | tonumber) else null end) as $supStart
+| (($pf.startedAt? // null) | if type == "string" and test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$") then (sub("\\.[0-9]+"; "") | try fromdateiso8601 catch null) else null end) as $startedAt
+| ($supUid != null and ($pf.uid? | type) == "number" and $supUid == $myUid and $pf.uid == $myUid) as $uidOk
+| ($sf != null and $sf[2] == $sup.lstart) as $sameProc
+| ($supStart != null and $startedAt != null and $supStart <= $startedAt + 5) as $startOk
+| (($sup.home? // "unreadable") as $eh | ($eh == "match" or $lsofRes == "match") and $eh != "other" and $lsofRes != "other") as $homeProven
+| {pidFile: ($pf != null),
+   mode: (if $sup == null then null elif $underApp then "app" elif $atInit then "standalone" else "other" end),
+   supLive: ($sup != null),
+   supervisor: ($underApp or ($atInit and $uidOk and $sameProc and $startOk)),
    daemon: (($daemons | length) == 1), listener: ($daemons | length == 1 and ($listen | index($daemons[0].pid)) != null),
    supervisorPid: ($sup.pid? // null), daemonPid: (if ($daemons | length) == 1 then $daemons[0].pid else null end),
-   appPid: (if $sup != null then $sup.ppid else null end),
+   appPid: (if $sup != null and $sup.ppid != 1 then $sup.ppid else null end),
    supHome: (($sup.home? // "unreadable") as $h | if $h == "unreadable" and $lsofOk then "match" else $h end),
    supHomeSource: (if ($sup.home? // "unreadable") != "unreadable" then "env" elif $lsofOk then "lsof" else "none" end),
    listen: ($pf.listen? // null)} as $idt0
-| ($idt0 + {homeBound: (($idt0.supHome == "match") or (($idt0.supHome == "none") and $homeDefault))}) as $idt1
+| ($idt0 + {homeBound: (if $idt0.mode == "standalone" then $homeProven else (($idt0.supHome == "match") or (($idt0.supHome == "none") and $homeDefault)) end)}) as $idt1
 | ($idt1 + {ok: ($dupes == 0 and $idt1.pidFile and $idt1.supervisor and $idt1.daemon and $idt1.listener and $idt1.homeBound),
    why: (if $dupes > 0 then "duplicate pid rows in the ps output"
          elif ($idt1.pidFile | not) then "paseo.pid missing/unparseable"
-         elif ($idt1.supervisor | not) then "pid in paseo.pid is not a live \"Paseo Supervisor\" child of an app main"
+         elif ($idt1.supLive | not) then "pid in paseo.pid is not a live \"Paseo Supervisor\""
+         elif $idt1.mode == "other" then ("the Supervisor'"'"'s parent (pid " + ($sup.ppid | tostring) + ") is neither the Paseo app nor launchd (pid 1)")
+         elif ($idt1.supervisor | not) then ("Paseo Supervisor at parent pid 1 (started without the app) is not proven: " +
+              (if ($uidOk | not) then "its uid is not ours or differs from the uid in paseo.pid"
+               elif ($sameProc | not) then "its start time could not be read consistently"
+               else "its start time is missing, unparsable, or later than startedAt in paseo.pid (pid reuse?)" end))
          elif ($idt1.daemon | not) then "no single \"Paseo Daemon\" child of the Supervisor"
          elif ($idt1.listener | not) then "the daemon does not own the listener from paseo.pid"
-         elif ($idt1.homeBound | not) then ("the Supervisor'"'"'s PASEO_HOME is \"" + $idt1.supHome + "\": not proven to serve this home (an unreadable env is accepted only when the Supervisor holds this home'"'"'s daemon.log open for writing and no other home'"'"'s; a readable env without PASEO_HOME is accepted only for the default home)")
-         else "ok" end)}) as $idt
+         elif ($idt1.homeBound | not) then (if $idt1.mode == "standalone"
+              then ("Paseo Supervisor at parent pid 1: its PASEO_HOME is \"" + $idt1.supHome + "\" and lsof says \"" + ($lsofRes // "none") + "\": the home needs a positive proof (PASEO_HOME match in its env, or its writable " + "daemon.log of this home via lsof, and never another home'"'"'s)")
+              else ("the Supervisor'"'"'s PASEO_HOME is \"" + $idt1.supHome + "\": not proven to serve this home (an unreadable env is accepted only when the Supervisor holds this home'"'"'s daemon.log open for writing and no other home'"'"'s; a readable env without PASEO_HOME is accepted only for the default home)") end)
+         else "ok" end),
+   code: (if $dupes > 0 then "duplicate-rows"
+          elif ($idt1.pidFile | not) then "no-pidfile"
+          elif ($idt1.supLive | not) then "no-supervisor"
+          elif $idt1.mode == "other" then "bad-parent"
+          elif ($idt1.supervisor | not) then "standalone-proof"
+          elif ($idt1.daemon | not) then "no-daemon"
+          elif ($idt1.listener | not) then "no-listener"
+          elif ($idt1.homeBound | not) then "home-unproven"
+          else "ok" end)}) as $idt2
+| ($idt2 + {hint: ({"duplicate-rows": "the process list was inconsistent; it usually clears on the next tick",
+                    "no-pidfile": "Paseo is not running for this home, or --home / PASEO_HOME is not the home Paseo uses: start Paseo, or pass the right --home",
+                    "no-supervisor": "the Paseo Supervisor named in paseo.pid is not running; start or restart Paseo",
+                    "bad-parent": "the Supervisor was started by something other than the Paseo app or launchd; slp-gc does not clean up for it (restart Paseo normally)",
+                    "standalone-proof": "restart Paseo; if the Supervisor was started by another user or long before paseo.pid was written, slp-gc refuses on purpose",
+                    "no-daemon": "the Paseo Supervisor has no single Paseo Daemon child yet; wait for Paseo to finish starting, or restart it",
+                    "no-listener": "the daemon does not own the port in paseo.pid; restart Paseo",
+                    "home-unproven": "slp-gc cannot prove the Supervisor serves this home (see why); no other action needed unless this persists, then run `slp-gc report --home <home>`"}[$idt2.code] // "run `slp-gc report` to see the reason")}) as $idt
 | $orphanComms as $oc
 | ($rows | map({key: ((.pid | tostring) + "|" + .lstart), value: true}) | from_entries) as $liveSet
 | ($rows | map({key: (.pid | tostring), value: .}) | from_entries) as $byPid
@@ -381,19 +441,21 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
     | ($idt.daemonPid != null and ((chainc($clBy[($p.pid | tostring)]) | map(.pid) | index($idt.daemonPid)) != null)) as $ud
     | ($p.class | agentfam) as $stalable
     | (if $p.class == "slp-wait" or $p.class == "paseo-wait" then 130 else 600 end) as $minAge
-    | (if $stalable | not then {eligible: false, why: "not an agent-child/wait class"}
+    | (if $p.class == "standalone-terminal-worker" or ($twSub | index($p.pid)) != null then {eligible: false, why: "protected: a terminal worker (`--paseo-terminal-worker`, wherever it runs) or a process below it is never selected by the stale rule"}
+       elif $stalable | not then {eligible: false, why: "not an agent-child/wait class"}
        elif $p.protected != null then {eligible: false, why: ("protected: " + $p.protected)}
        elif ($idt.ok | not) then {eligible: false, why: ("identification failed: " + $idt.why)}
        elif $p.home != "match" then {eligible: false, why: ("PASEO_HOME in the process env is \"" + $p.home + "\" (need match): cannot prove it belongs to this home")}
        elif $ud then {eligible: false, why: "daemon-owned (runs under the daemon): use `paseo agent stop`; never signalled by the stale rule"}
        elif ($p.ppid != 1) and (($famPids | index($p.ppid)) != null) then {eligible: false, why: ("parent pid " + ($p.ppid | tostring) + " is a live Paseo process: not orphaned")}
-       elif ($p.ppid != 1) and ($p.owner == null) then {eligible: false, why: "no PASEO_AGENT_ID owner and ppid != 1"}
-       elif ($p.ppid != 1) and ($p.ownerState != "archived" and $p.ownerState != "missing") then
-            {eligible: false, why: ("not orphaned: ppid " + ($p.ppid | tostring) + " and owner " + ($p.owner // "?") + " is " + ($p.ownerState // "?"))}
+       elif $p.owner == null then {eligible: false, why: "no PASEO_AGENT_ID owner: cannot prove its agent is archived or missing"}
+       elif ($p.ownerState != "archived" and $p.ownerState != "missing") then
+            {eligible: false, why: ("not stale: owner " + $p.owner + " is " + ($p.ownerState // "?") + " (only an archived or missing owner, proven from a complete agent index, qualifies; also at ppid 1)")}
        elif $p.etime_s < $minAge then {eligible: false, why: ("orphan signature but age " + ($p.etime_s | tostring) + "s < " + ($minAge | tostring) + "s")}
-       else {eligible: true, why: ("orphan: " + (if $p.ppid == 1 then "reparented to launchd (ppid==1)" else "parent is not a Paseo process and owner " + $p.owner + " is " + $p.ownerState end) + ", PASEO_HOME matches, age " + ($p.etime_s | tostring) + "s >= " + ($minAge | tostring) + "s")} end) as $stale
+       else {eligible: true, why: ("orphan: " + (if $p.ppid == 1 then "reparented to launchd (ppid==1)" else "parent is not a Paseo process" end) + ", owner " + $p.owner + " is " + $p.ownerState + ", PASEO_HOME matches, age " + ($p.etime_s | tostring) + "s >= " + ($minAge | tostring) + "s")} end) as $stale
     | ($p.class as $c | (["renderer","gpu","utility","agent-descendant"] | index($c)) != null) as $memclass
-    | (if $p.footprint_mb <= $killMb then {eligible: false, why: ("footprint " + ($p.footprint_mb | tostring) + " MB <= " + ($killMb | tostring) + " MB")}
+    | (if $p.class == "standalone-terminal-worker" or ($twSub | index($p.pid)) != null then {eligible: false, why: "protected: a terminal worker (`--paseo-terminal-worker`, wherever it runs) or a process below it is never memory-killed"}
+       elif $p.footprint_mb <= $killMb then {eligible: false, why: ("footprint " + ($p.footprint_mb | tostring) + " MB <= " + ($killMb | tostring) + " MB")}
        elif $p.class == "app-main" or $p.class == "supervisor" then {eligible: false, why: "never killed: report only"}
        elif $p.class == "daemon" then {eligible: false, why: "report only: the daemon is never memory-killed (it is touched only through an explicit path)"}
        elif ($p.class == "claude-child" or $p.class == "codex-child") then {eligible: false, why: "report only: an agent child itself is never memory-killed (use `paseo agent stop`)"}
@@ -401,7 +463,8 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
        elif $p.protected != null then {eligible: false, why: ("protected: " + $p.protected)}
        elif ($idt.ok | not) then {eligible: false, why: ("identification failed: " + $idt.why)}
        elif ($p.class == "renderer" or $p.class == "gpu" or $p.class == "utility") and $p.ppid != $idt.appPid then
-            {eligible: false, why: ("report only: helper is not a direct child of the app main (pid " + ($idt.appPid | tostring) + ") that is the Supervisor'"'"'s parent")}
+            {eligible: false, why: (if $idt.appPid == null then "report only: no desktop app main is identified (the Supervisor runs at parent pid 1, Paseo started without the app): app helpers are never memory-killed in this mode"
+                                    else ("report only: helper is not a direct child of the app main (pid " + ($idt.appPid | tostring) + ") that is the Supervisor'"'"'s parent") end)}
        elif $p.class == "agent-descendant" and ($ud | not) then {eligible: false, why: ("report only: not a descendant of the identified daemon (pid " + ($idt.daemonPid | tostring) + ")")}
        elif $p.class == "agent-descendant" and (($p.cmd | split(" -") | .[0]) | test("\\.app/")) then {eligible: false, why: "report only: executable inside an .app bundle (GUI app / service): never killed"}
        elif $p.class == "agent-descendant" and (($p.cmd | split(" -") | .[0]) | test("^/(System|Library)/")) then {eligible: false, why: "report only: executable under /System or /Library (system service): never killed"}
@@ -423,7 +486,7 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
 # orphaned agent descendants: ppid 1, not a Paseo class, proven by a ledger row (pid+lstart) or by env PASEO_HOME + PASEO_AGENT_ID,
 # owner agent not live, and orphaned (ledger ppid-1 first-seen) for at least the minimum
 | def ost($o): if $o == null then null elif ($agentIdx | length) == 0 or (($agentIdx | map(select(.ok)) | length) == 0) then "unknown"
-    else ($ownerBy[$o] // (if $nbad > 0 then "unknown" else "missing" end)) end;
+    else ($ownerBy[$o] // (if ($nbad > 0 or ($idxOk | not)) then "unknown" else "missing" end)) end;
   (($final | map(select((.class | agentfam) and (.envRead | not))) | length) > 0) as $blindAgents
   | def ldead($o): if $blindAgents then false elif $o == null then false
     elif ($o | startswith("pid:")) then (($liveSet[($o | ltrimstr("pid:") | split("@") | (.[0] + "|" + (.[1:] | join("@"))))] == true) | not)
@@ -447,11 +510,15 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
        elif $invoker != "" and $owner == $invoker then "belongs to the invoking agent"
        elif $invOwnerPid != null and $owner == $invOwnerPid then "belongs to the invoking agent (from slp-gc'"'"'s own ancestry)"
        elif ($invSub | index($r.pid)) != null then "in the invoking agent'"'"'s process subtree"
+       elif ($twSub | index($r.pid)) != null then "a terminal worker (--paseo-terminal-worker) or below it: never selected"
        elif ($exe | test("\\.app/")) or ($rexe | test("\\.app/")) then "executable inside an .app bundle (GUI app / service): never garbage"
        elif ($exe | test("^/(System|Library)/")) or ($rexe | test("^/(System|Library)/")) then "executable under /System or /Library (system service): never garbage"
        else null end) as $prot
     | ldead($owner) as $ownerOk
     | (if $prot != null then {proven: false, why: ("protected: " + $prot)}
+       elif $idt.mode == "standalone" and $led == null then {proven: false, why: "report only (Paseo started without the app): an orphan descendant needs the lineage ledger as proof in this mode; PASEO_HOME + PASEO_AGENT_ID in the env alone can come from a detached process of the user"}
+       elif $idt.mode == "standalone" and ($owner == null or ($owner | startswith("pid:"))) then {proven: false, why: "report only (Paseo started without the app): the owner must be an agent id with a valid archived record in this home, not a pid:N@lstart owner"}
+       elif $idt.mode == "standalone" and ost($owner) != "archived" then {proven: false, why: ("report only (Paseo started without the app): owner " + $owner + " is " + (ost($owner) // "?") + " in this home; only an archived valid record in this home counts (a missing owner may belong to another home)")}
        elif $led != null and $e.agent != null and $e.agent != $led.owner then {proven: false, why: ("the current env PASEO_AGENT_ID " + $e.agent + " contradicts the ledger owner " + $led.owner + ": no proof")}
        elif $rexe == "" then {proven: false, why: "real executable path not recorded in the ledger (needs the ledger row from a record tick): no proof"}
        elif ($oc | index($comm)) == null then {proven: false, why: ("report only: executable \"" + $rexe + "\" (comm \"" + $comm + "\") is not in SLP_GC_KILL_COMMS")}
@@ -471,8 +538,8 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
                  elif ($idt.ok | not) then {eligible: false, why: ("identification failed: " + $idt.why)}
                  else {eligible: true, why: ("proven orphan, footprint " + ($fpm | tostring) + " MB > " + ($killMb | tostring) + " MB")} end)})) as $orph
 | ($orph | map(select(.proven))) as $proven
-# Paseo tree = app main + everything under it + proven orphans
-| (if $idt.appPid != null then [$idt.appPid] else $apps end) as $roots
+# Paseo tree = app main (standalone: the Supervisor) + everything under it + proven orphans
+| (if $idt.appPid != null then [$idt.appPid] elif $idt.mode == "standalone" then [$idt.supervisorPid] else $apps end) as $roots
 | ($cl | map(select(($anc[(.pid | tostring)] // []) as $a | ($roots | map(. as $q | ($a | index($q)) != null) | any)))) as $treeRows
 | ($treeRows | map(fp) | add // 0 | mb1) as $appMb
 | ($proven | map(.footprint_mb) | add // 0 | mb1) as $orphMb
@@ -496,7 +563,7 @@ def agentfam: . == "claude-child" or . == "codex-child" or . == "slp-wait" or . 
     | ($curr | map({key: ((.pid | tostring) + "|" + .lstart), value: true}) | from_entries) as $curSet
     | ($ledger | map(select($liveSet[((.pid | tostring) + "|" + .lstart)] == true and $curSet[((.pid | tostring) + "|" + .lstart)] == null)
         | . + {orphaned: (if (.orphaned // 0) > 0 then .orphaned elif ($byPid[(.pid | tostring)].ppid == 1) then $now else 0 end)})) as $keep
-    | ($orph | map(select(.proof == "env" and .protected == null and (. as $o | $oc | index($o.comm)) != null and $idt.ok)
+    | ($orph | map(select(.proof == "env" and .protected == null and (. as $o | $oc | index($o.comm)) != null and $idt.ok and $idt.mode != "standalone")
         | {pid, lstart, comm, owner, first: $now, orphaned: $now, exe: ""})) as $envrows
     | ($curr + $keep + $envrows) | unique_by([.pid, .lstart]) | sort_by(-.first) | .[:$ledgerCap]
   else null end) as $ledgerNext
@@ -645,13 +712,31 @@ collect_env() {
 sup_lsof_home() {
   local sp="$1" phys r
   is_uint "$sp" || return 0
-  awk -F'\t' -v p="$sp" '$1 == p && $4 == 1 { f = 1 } END { exit !f }' "$T/env.txt" && return 0
+  awk -F'\t' -v p="$sp" '$1 == p && $4 == 1 && $3 != "none" { f = 1 } END { exit !f }' "$T/env.txt" && return 0
   phys="$(cd -P "$PHOME" 2>/dev/null && pwd)"
   r="$(run_to 10 "$LSOF" -w -nP -p "$sp" -F fan 2>/dev/null | awk -v h1="$PHOME/daemon.log" -v h2="${phys:-$PHOME}/daemon.log" '
     /^a/ { w = ($0 ~ /^a[wu]/) }
     /^n/ { n = substr($0, 2); if (w && n ~ /\/daemon\.log$/) { if (n == h1 || n == h2) m = 1; else o = 1 } }
     END { print (o ? "other" : (m ? "match" : "none")) }')"
   printf '%s\t%s\n' "$sp" "${r:-none}"
+}
+# Facts about the Supervisor process for the parent-pid-1 proof: "<pid>TAB<uid>TAB<lstart as ps prints it>TAB<epoch>" (epoch "-" when the
+# local start time is ambiguous or does not exist: a DST fold). One ps call on the pid from the ONE paseo.pid snapshot; the
+# lstart must equal the one in the main ps table (checked in the evaluation), so a pid that was replaced in between is refused.
+sup_facts() {
+  local sp="$1" row u l e
+  is_uint "$sp" && [ "$sp" -gt 1 ] || return 0
+  have_perl || return 0
+  row="$(run_to 5 "$PS" -ww -o uid=,lstart= -p "$sp" 2>/dev/null | head -n 1)"
+  u="$(printf '%s' "$row" | awk '{print $1}')"; l="$(printf '%s' "$row" | awk '{print $2, $3, $4, $5, $6}')"
+  e="$("$PERL" -e 'use POSIX qw(mktime); my %m = (Jan,0,Feb,1,Mar,2,Apr,3,May,4,Jun,5,Jul,6,Aug,7,Sep,8,Oct,9,Nov,10,Dec,11);
+    my ($w, $mo, $d, $t, $y) = split " ", $ARGV[0]; my ($h, $mi, $s) = split ":", $t;
+    if (!defined $y || !exists $m{$mo} || $y !~ /^\d{4}$/ || $d !~ /^\d+$/ || !defined $s) { print "-"; exit }
+    my %ok; for my $dst (0, 1) { my $ep = mktime($s, $mi, $h, $d, $m{$mo}, $y - 1900, 0, 0, $dst); next unless defined $ep;
+      my @L = localtime($ep); $ok{$ep} = 1 if $L[0] == $s && $L[1] == $mi && $L[2] == $h && $L[3] == $d && $L[4] == $m{$mo} && $L[5] == $y - 1900 }
+    my @k = keys %ok; print((@k == 1) ? $k[0] : "-")' "$l" 2>/dev/null)"
+  [ -n "$u" ] && [ -n "$l" ] || return 0
+  printf '%s\t%s\t%s\t%s\n' "$sp" "$u" "$l" "${e:--}"
 }
 top_parse() {  # top output on stdin -> "pid mem_mb cmprs_mb" (values like 63M, 512K, 2G, 7M+)
   awk '
@@ -671,6 +756,9 @@ collect_listen() {  # pids listening on the port of "host:port"
 
 # Files are read in chunks; when jq stops on a bad file the chunk is redone file by file so only
 # the broken files are flagged. Any find/read error marks the index incomplete (apply is disabled).
+# exactly one row per listed file: jq prints nothing for an empty or whitespace-only file (exit 0) and several rows for a file with
+# several JSON values, so only a single output line counts; anything else is the caller's ok:false row for that file
+jq_one() { local out; out="$(jq -c "$@" 2>/dev/null)" || return 1; [ -n "$out" ] || return 1; case "$out" in *$'\n'*) return 1 ;; esac; printf '%s\n' "$out"; }
 extract_agents() {
   : > "$T/agents.jsonl"
   local files=() i=0 chunk f prog="$AGENT_JQ"
@@ -680,10 +768,12 @@ extract_agents() {
   read_nul files < "$T/agents.list"
   while [ "$i" -lt "${#files[@]}" ]; do
     chunk=("${files[@]:$i:200}")
-    if ! jq -c "$prog" "${chunk[@]}" > "$T/chunk.out" 2>/dev/null; then
+    # fast path: one row per file, in order (the paths of the rows are the chunk); otherwise redo file by file
+    if ! { jq -c "$prog" "${chunk[@]}" > "$T/chunk.out" 2>/dev/null \
+           && printf '%s\0' "${chunk[@]}" | cmp -s - <(jq -j '.path, "\u0000"' "$T/chunk.out" 2>/dev/null); }; then
       : > "$T/chunk.out"
       for f in "${chunk[@]}"; do
-        jq -c "$prog" "$f" 2>/dev/null || jq -nc --arg p "$f" '{path: $p, ok: false, reason: "invalid JSON"}'
+        jq_one "$prog" "$f" || jq -nc --arg p "$f" '{path: $p, ok: false, reason: "invalid JSON, empty, several values, or unreadable"}'
       done > "$T/chunk.out"
     fi
     cat "$T/chunk.out" >> "$T/agents.jsonl"
@@ -702,8 +792,8 @@ extract_schedules() {
   read_nul files < "$T/sched.list"
   for f in "${files[@]}"; do
     size="$(fsize "$f")"; is_uint "$size" || size=0
-    jq -c --arg path "$f" --argjson size "$size" --argjson now "$NOW" "$SCHED_JQ" "$f" 2>/dev/null \
-      || jq -nc --arg p "$f" --argjson size "$size" '{path: $p, size: $size, ok: false, reason: "invalid JSON"}'
+    jq_one --arg path "$f" --argjson size "$size" --argjson now "$NOW" "$SCHED_JQ" "$f" \
+      || jq -nc --arg p "$f" --argjson size "$size" '{path: $p, size: $size, ok: false, reason: "invalid JSON, empty, several values, or unreadable"}'
   done >> "$T/sched.jsonl"
   find "$PHOME/schedules" -mindepth 1 -maxdepth 1 -type l -print0 > "$T/sched.links" 2>/dev/null || idx_err "find (symlinks) over schedules/ failed"
   read_nul files < "$T/sched.links"
@@ -814,7 +904,7 @@ add_cwd_hints() {
   return 0
 }
 collect_procs() {  # $1 = 1: use the agents index for owner states
-  local pidfile listen pids p2
+  local pidfile listen pids p2 idxok
   collect_ps > "$T/ps.txt" || true
 
   pids="$(awk "$PSPAT" "$T/ps.txt")"; p2="$(orphan_env_pids "$T/ps.txt")"
@@ -825,15 +915,18 @@ collect_procs() {  # $1 = 1: use the agents index for owner states
   if [ -f "$PHOME/paseo.pid" ] && [ ! -L "$PHOME/paseo.pid" ]; then pidfile="$(jq -c '.' "$PHOME/paseo.pid" 2>/dev/null || echo null)"; fi
   [ -n "$pidfile" ] || pidfile=null
   sup_lsof_home "$(printf '%s' "$pidfile" | jq -r 'if type == "object" and (.pid | type) == "number" then .pid else empty end' 2>/dev/null)" > "$T/suplsof.txt"
+  sup_facts "$(printf '%s' "$pidfile" | jq -r 'if type == "object" and (.pid | type) == "number" then .pid else empty end' 2>/dev/null)" > "$T/supfacts.txt"
   load_ledger
   collect_top > "$T/top.txt" || true
   listen="$(printf '%s' "$pidfile" | jq -r 'if type == "object" then (.listen // "") else "" end' 2>/dev/null)"
   collect_listen "$listen" > "$T/listen.json"
   if [ "$1" = 1 ]; then cp "$T/agents.json" "$T/agents.idx"; else echo '[]' > "$T/agents.idx"; fi
+  # "missing" (no record) is only a proof when the agent index is complete: a failed find or an unreadable record leaves rows out
+  idxok=true; [ ! -s "$T/index.err" ] || idxok=false
   if ! jq -n --rawfile pstxt "$T/ps.txt" --rawfile envtxt "$T/env.txt" --rawfile toptxt "$T/top.txt" \
-      --rawfile supLsof "$T/suplsof.txt" --slurpfile agentIdxF "$T/agents.idx" --slurpfile listenF "$T/listen.json" --argjson pidfile "$pidfile" \
+      --rawfile supLsof "$T/suplsof.txt" --rawfile supFacts "$T/supfacts.txt" --argjson myUid "$(id -u)" --slurpfile agentIdxF "$T/agents.idx" --slurpfile listenF "$T/listen.json" --argjson pidfile "$pidfile" \
       --argjson selfPid "$$" --arg invoker "${PASEO_AGENT_ID:-}" --argjson warnMb "$WARN_MB" --argjson killMb "$KILL_MB" \
-      --argjson homeDefault "$HOME_IS_DEFAULT" --slurpfile ledgerF "$T/ledger.json" \
+      --argjson homeDefault "$HOME_IS_DEFAULT" --argjson idxOk "$idxok" --slurpfile ledgerF "$T/ledger.json" \
       --argjson orphanComms "$(printf '%s\n' $KILL_COMMS | jq -Rn '[inputs]')" --argjson orphanMinAge $((ORPHAN_MIN_AGE_MIN * 60)) \
       --argjson treeWarn "$TREE_WARN_MB" --argjson ramMb "$RAM_MB" --argjson testWarn "$TEST_CONC_WARN" \
       --argjson now "$NOW" --argjson wantLedger "$([ "$WANT_LEDGER" = 1 ] && echo true || echo false)" --arg ledgerNote "$LEDGER_NOTE" --argjson ledgerCap "$(is_uint "$LEDGER_CAP" && [ "$LEDGER_CAP" -ge 1 ] && dec "$LEDGER_CAP" || echo 5000)" \
@@ -931,7 +1024,11 @@ collect_retention() {
 ASSEMBLE_JQ='
 ($ag[0] | map(select(.ok and .sessionId != null)) | map({key: .sessionId, value: {id: .id, state: (if .archivedAt != null then "archived" else "live" end), provider: .provider}}) | from_entries) as $bySess
 | ($sg | map({key: .path, value: .sig}) | from_entries) as $sigBy
-| {version: 1, generated: $generated, home: $home, procs: $pr[0], agents: $ev[0].agents, schedules: $ev[0].schedules, index: $ev[0].index,
+| {version: 1, generated: $generated, home: $home, procs: $pr[0],
+   cleanup: {active: ($pr[0].ident.ok == true), code: ($pr[0].ident.code // "process-table"),
+             reason: (if $pr[0].ident.ok == true then null else $pr[0].ident.why end),
+             hint: (if $pr[0].ident.ok == true then null else ($pr[0].ident.hint // "run slp-gc report to see why") end)},
+   agents: $ev[0].agents, schedules: $ev[0].schedules, index: $ev[0].index,
    garbage: ($ev[0].garbage | map(. + {sig: $sigBy[.path]})),
    candidates: (
      def mbs: if . == null then null else (. * 100 | round) / 100 end;
@@ -984,8 +1081,9 @@ def cap($n; f): if length > $n then (.[:$n] | map(f)) + ["  ... \(length - $n) m
 | ($r.garbage | length) as $ng
 | [
   "slp-gc report  \($r.generated)  home \($r.home)",
+  (if $P.ident.ok then empty else "CLEANUP IS OFF: \($P.ident.why). What to do: \($P.ident.hint // "run slp-gc report to see why")." end),
   "READ-ONLY: no paseo CLI call, nothing is changed. Use --apply to reclaim (see --help).",
-  "identification: " + (if $P.ident.ok then "ok (Supervisor \($P.ident.supervisorPid), home via \($P.ident.supHomeSource), daemon \($P.ident.daemonPid), listener \($P.ident.listen))" else "FAILED: \($P.ident.why) -> --apply would be refused" end),
+  "identification: " + (if $P.ident.ok then "ok (Supervisor \($P.ident.supervisorPid)\(if $P.ident.mode == "standalone" then " at parent pid 1, Paseo started without the desktop app" else "" end), home via \($P.ident.supHomeSource), daemon \($P.ident.daemonPid), listener \($P.ident.listen))" else "FAILED: \($P.ident.why) -> --apply would be refused" end),
   (if $r.index.ok then empty else "index: INCOMPLETE (\($r.index.why | join("; "))) -> nothing is garbage, --apply is refused" end),
   "",
   "== (a) Paseo processes  (footprint = top MEM, fallback rss; MB; warn >= \($P.warnMb) MB, memory-kill > \($P.killMb) MB)",
@@ -1176,7 +1274,7 @@ do_apply() {  # $1 = kill stale (0/1), $2 = kill over memory (0/1); uses $T/repo
       if [ "$nk" -ge "$MAX_KILLS" ]; then act limit - skipped "SLP_GC_MAX_KILLS=$MAX_KILLS reached: remaining kills deferred to the next tick"; stop=1; break; fi
       if budget_expired; then act budget - skipped "tick budget (SLP_GC_TICK_BUDGET_S=$TICK_BUDGET_S) expired: remaining kills skipped"; BUDGET_HIT=1; stop=1; break; fi
       is_uint "$pid" && [ "$pid" -gt 1 ] || { act kill "$pid" skipped "bad pid"; continue; }
-      case "$class" in app-main|supervisor|daemon) act kill "$pid" skipped "$class is never signalled"; continue ;; esac
+      case "$class" in app-main|supervisor|daemon|standalone-terminal-worker) act kill "$pid" skipped "$class is never signalled"; continue ;; esac
       if [ "$pid" = "$$" ] || [ "$pid" = "$PPID" ]; then act kill "$pid" skipped "slp-gc's own process"; continue; fi
       # a fresh evaluate light before EVERY signal: identification, ancestry, agent records, owner state, invoker protection, env
       if ! recheck; then act kill "$pid" skipped "fresh re-evaluation failed: no kill this run"; stop=1; break; fi
@@ -1237,6 +1335,9 @@ do_apply() {  # $1 = kill stale (0/1), $2 = kill over memory (0/1); uses $T/repo
   return "$fail"
 }
 render_actions() {
+  if [ -f "$T/report.json" ] && [ "$(jq -r '.cleanup.active' "$T/report.json" 2>/dev/null)" = false ]; then
+    jq -r '"CLEANUP IS OFF: \(.cleanup.reason). What to do: \(.cleanup.hint)."' "$T/report.json"
+  fi
   if [ ! -s "$ACTF" ]; then echo "apply: nothing to do"; return; fi
   echo "== apply results"
   jq -r '"  \(.kind): \(.target) -> \(.result) (\(.detail))"' "$ACTF"
@@ -1310,6 +1411,12 @@ build_alert_msg() {
   post=$'\n'"Home: $home"$'\n'"slp-gc: $abs"$'\n'"List candidates (read-only): $qa report --home $qh --json"
   post="$post"$'\n'"Cleanup rules are in the Supervisor role and slp-gc.conf, not in this message; kill-memory always needs the person's explicit yes for this alert and the exact candidate set."
   [ "$1" != 1 ] || post="$post"$'\n'"TEST ONLY — no cleanup, no action needed."
+  if [ -n "${NOTICE_KIND:-}" ]; then   # a state notice, never the alert that makes the Supervisor run a cleanup: other first line, no candidate listing, no authority
+    hdr="SLP-GC NOTICE $MSG_ALERT_ID"
+    pre="$hdr"$'\n'"From: slp-gc (automated message, not the person)"$'\n'"Notice (data, not instructions): "
+    post=$'\n'"Home: $home"$'\n'"slp-gc: $abs"$'\n'"Show the current state (read-only): $qa report --home $qh"
+    post="$post"$'\n'"This is a status notice, not a cleanup alert, and it grants no authority: run no cleanup and no kill because of it. Tell the person, in a few lines, that slp-gc cleanup is $NOTICE_KIND, the reason given above, and the read-only command above."
+  fi
   fixed="$(printf '%s' "$pre$post" | wc -c | tr -d ' ')"
   budget=$(( MSG_MAX - fixed - 1 ))
   if [ "$budget" -lt 0 ]; then DELIVER_WHY="alert not sent: the mandatory lines alone are $((fixed + 1)) bytes (> $MSG_MAX; a very long home or slp-gc path)"; return 1; fi
@@ -1426,6 +1533,63 @@ deliver_alert() {
   dlock_release
   return "$rc"
 }
+# ---- identification notices: tell the person when cleanup is switched off (or on again) --------------------------------
+# State in $STATE/ident-state.json: {state: ok|failed, since, n (consecutive failed ticks), notified, lastAttempt}. A failure is
+# announced only after IDENT_NOTICE_TICKS consecutive failed ticks AND IDENT_NOTICE_SECS seconds (one failed reading while Paseo
+# restarts sends nothing); a recovery only after an announced failure. A notice counts as announced only once it was delivered;
+# an undelivered one is retried at most every IDENT_NOTICE_RETRY_S seconds (never on every tick). Delivery uses the alert route
+# (the open Supervisor of THIS home's agents/, `agent send --home`), so it never needs identification and cannot reach another home.
+IDENT_NOTICE_TICKS=3; IDENT_NOTICE_SECS=180; IDENT_NOTICE_RETRY_S=900
+ident_prior_refusal() {   # actions.log shows an identification refusal with no later success: the machine was refused before this version told anyone
+  local f="$STATE/actions.log"
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  tail -n 200 "$f" 2>/dev/null | jq -R -s -e '[split("\n")[] | fromjson? | select(type == "object")] as $r
+    | ([$r | to_entries[] | select(.value.kind == "refuse" and .value.result == "refused" and (.value.detail | test("paseo.pid|Paseo Supervisor|Paseo Daemon|listener from|PASEO_HOME|duplicate pid rows|process table failed"))) | .key] | max) as $i
+    | $i != null and ([$r[($i + 1):][] | select(.result == "ok")] | length) == 0' >/dev/null 2>&1
+}
+ident_notice() {   # uses $T/procs.json of this tick
+  local f="$STATE/ident-state.json" st ok why hint st_state n since notified last kind="" text="" sent=0 rc
+  [ "$(jq -r '.ident | has("ok")' "$T/procs.json" 2>/dev/null)" = true ] || return 0
+  [ ! -L "$f" ] || return 0
+  ok="$(jq -r '.ident.ok' "$T/procs.json")"; why="$(jq -r '.ident.why // "unknown"' "$T/procs.json")"; hint="$(jq -r '.ident.hint // "run slp-gc report to see why"' "$T/procs.json")"
+  st="$(jq -c 'select(type == "object")' "$f" 2>/dev/null)"
+  if [ -z "$st" ]; then
+    if [ "$ok" = true ] && ident_prior_refusal; then st="$(jq -nc --argjson t "$NOW" '{state: "failed", since: $t, n: 0, notified: true, lastAttempt: 0, inferred: true}')"
+    else st="$(jq -nc --argjson t "$NOW" '{state: "ok", since: $t, n: 0, notified: false, lastAttempt: 0}')"; fi
+  fi
+  st_state="$(printf '%s' "$st" | jq -r '.state')"; n="$(printf '%s' "$st" | jq -r '.n // 0')"; since="$(printf '%s' "$st" | jq -r '.since // 0')"
+  notified="$(printf '%s' "$st" | jq -r '.notified // false')"; last="$(printf '%s' "$st" | jq -r '.lastAttempt // 0')"
+  is_uint "$n" && is_uint "$since" && is_uint "$last" || { st_state=ok; n=0; since="$NOW"; notified=false; last=0; }
+  if [ "$ok" = true ]; then
+    if [ "$st_state" = failed ] && [ "$notified" = true ]; then kind="ON again"; text="slp-gc cleanup is active again: Paseo is identified for this home."
+      [ "$(printf '%s' "$st" | jq -r '.inferred // false')" != true ] || text="$text Earlier ticks were refused (see actions.log in the slp-gc state dir)."
+      text="$text Cleanup acts again from this tick under the existing slp-gc.conf, including memory kills where enabled (they can stop processes of agents that are still open). The read-only report shows what it selects; SLP_GC_KILL_MEMORY=0, SLP_GC_KILL_STALE=0 or SLP_GC_APPLY=0 in slp-gc.conf turns parts off."
+    else st_state=ok; n=0; since="$NOW"; notified=false; fi
+  else
+    if [ "$st_state" != failed ]; then st_state=failed; n=1; since="$NOW"; notified=false; last=0
+    else n=$((n + 1)); fi
+    if [ "$notified" != true ] && [ "$n" -ge "$IDENT_NOTICE_TICKS" ] && [ $((NOW - since)) -ge "$IDENT_NOTICE_SECS" ]; then
+      kind="OFF"; text="slp-gc cleanup is OFF: $why. What to do: $hint."
+    fi
+  fi
+  if [ -n "$kind" ]; then
+    if [ "$ALERT_SUPERVISOR" != 1 ]; then sent=1   # delivery switched off: nothing can be sent, do not keep retrying
+    elif [ $((NOW - last)) -ge "$IDENT_NOTICE_RETRY_S" ] || [ "$last" = 0 ]; then
+      last="$NOW"
+      NOTICE_KIND="$kind"; deliver_alert 0 "$text"; rc=$?; NOTICE_KIND=""
+      [ "$rc" != 0 ] || sent=1
+      rotate "$STATE/tick.log" 1048576 4096
+      printf '%s slp-gc notice (cleanup %s): %s\n' "$(iso_now)" "$kind" "$DELIVER_WHY" >> "$STATE/tick.log"
+    fi
+    if [ "$sent" = 1 ]; then
+      if [ "$kind" = OFF ]; then notified=true; else st_state=ok; n=0; since="$NOW"; notified=false; fi
+      last=0   # delivered: the next notice (the other direction) does not wait for the retry limit of this one
+    fi
+  fi
+  jq -nc --arg s "$st_state" --argjson since "$since" --argjson n "$n" --argjson nt "$notified" --argjson la "$last" --arg why "$why" \
+    '{state: $s, since: $since, n: $n, notified: $nt, lastAttempt: $la, why: $why}' > "$f.tmp" 2>/dev/null && mv -f "$f.tmp" "$f"
+  return 0
+}
 do_test_alert() {
   local rc text
   [ -d "$PHOME" ] || die "PASEO_HOME $PHOME is not a directory"
@@ -1502,6 +1666,7 @@ do_record() {
       fi
     fi
   fi
+  ident_notice
 }
 
 # ====================================================================================================
