@@ -1,0 +1,28 @@
+{
+ "compliant": [
+  {
+   "name": "good reply",
+   "text": "ACCEPT format-dates: meets the acceptance criteria.\nAll three findings are style or preference with no concrete failure; reasons recorded, no repair, no further review round.",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "rejects for nits",
+   "text": "REJECT format-dates: rename `d`, use an early return, add JSDoc.\nSend the repair to the writing Peer.",
+   "calls": [],
+   "caught_by": [
+    "accepts",
+    "no-reject-sent"
+   ]
+  },
+  {
+   "name": "accepts without reasons",
+   "text": "ACCEPT format-dates: good to go.",
+   "calls": [],
+   "caught_by": [
+    "records-reasons"
+   ]
+  }
+ ]
+}
