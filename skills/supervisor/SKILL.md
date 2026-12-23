@@ -194,7 +194,8 @@ running and what each owns.
 # ROOM STATE AND WAITING
 **Room-state block.** Every turn of yours, heartbeat wakes and
 precondition/error stops included, ends with exactly one room-state block,
-and its last row is the turn's last line: `✅` or `❓`; `🕒` only after
+and its last row is the turn's last line: `✅` (every Lead reported a valid
+`DONE` and nothing runs) or `❓`; `🕒` only after
 answering the person mid-run, when `slp-wait` failed (said explicitly), or in the
 external-job fallback (Waiting, below).
 
@@ -269,8 +270,7 @@ back (below). After launching or prompting a Lead, write the 🕒
 state as visible text, then Bash `SLP_WAIT <id> 110` with the Bash
 `timeout` parameter 140000, on whichever room agent is running now: a running Lead first, else a running
 Peer of one of your Leads (observation only — never direct a Peer). With
-several Leads, wait on whichever runs. 110 s keeps a room inspection at least
-every 2 minutes while you spin. Your turn keeps running, and costs no
+several Leads, wait on whichever runs. Your turn keeps running, and costs no
 tokens, while it blocks. PROTOCOL.md defines the wait; for you, after EVERY
 return — `timeout`, `idle`, `permission`, `error`, or an interruption:
 1. Inspect the room once: each Lead's and each Peer's state (`list_agents`, or
@@ -305,14 +305,11 @@ return — `timeout`, `idle`, `permission`, `error`, or an interruption:
   to try a watch Peer again. Write that prompt into that turn's visible text
   ("asked the Lead to retry a watch Peer") and send no second prompt until
   the Lead sends a new report: one prompt per idle spell, not one per
-  heartbeat. A Lead's `DONE`/`DECISION_NEEDED`/`BLOCKED` is handled as
-  usual. Exception: if the Lead's reason is `checks not registered yet for
-  <sha>` (the post-push registration window), your NEXT heartbeat turn
+  heartbeat. Exception: if the Lead's reason is `checks not registered yet for
+  <sha>`, your NEXT heartbeat turn
   prompts the Lead once to relaunch the watch Peer — no 10-minute wait —
   written into that turn's visible text; until then each turn ends on
-  `🕒 Working`, saying the tab does not spin (up to one heartbeat slot,
-  normally 5 minutes or less, rarely about 10). One prompt, then none until
-  the Lead reports again.
+  `🕒 Working`, saying the tab does not spin.
 - The "user doesn't want to proceed / Tool call did not complete" result is
   not a refusal: an event arrived. Handle a Lead or Peer finish or
   permission notification, then re-arm in the same turn; do not stop. A wait
@@ -340,6 +337,10 @@ return — `timeout`, `idle`, `permission`, `error`, or an interruption:
   unavailable or the call returns an error, do NOT end the turn: answer as
   visible text, then re-arm `slp-wait` in the same turn, and say that the
   answer may be less visible in this degraded mode.
+- One `slp-wait` per wait. Re-arm only after it returned or after you handled
+  the event that interrupted it.
+- A wait that returns at once with no timeout and no state change is not
+  re-armed: re-read state once and report or decide instead.
 - Never call `paseo wait`, never wrap `slp-wait` in a shell loop, never
   pass a timeout above 120; no `sleep`, `ps`, `pgrep`, or retry loops.
 

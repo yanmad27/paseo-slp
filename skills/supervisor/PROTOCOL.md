@@ -77,10 +77,6 @@ foreground Bash call, `timeout` parameter seconds × 1000 + 30000, that
 blocks on ONE agent and prints `slp-wait: <id> <idle|permission|timeout>`
 (exit 0) or `... error` (exit 1). It keeps the Supervisor's turn running
 while delegated work runs, and costs no tokens while blocked.
-- One `slp-wait` per wait. Re-arm only after it returned (`timeout`, `idle`,
-  `permission`, `error`) or after you handled the event that interrupted it.
-- A wait that returns at once with no timeout and no state change is not
-  re-armed: re-read state once and report or decide instead.
 - Never call `paseo wait` directly, never wrap `slp-wait` in a shell loop,
   never pass a timeout above 120.
 - Any incoming message or notification (the person typing, a child agent's
@@ -336,9 +332,9 @@ target, so the Supervisor stops spinning.
   (the Lead's row shows that STATUS) and says that no agent can hold the
   wait. If the Lead has been idle 10+ minutes in that state, the Supervisor
   prompts it once to try a watch Peer again.
-  - **Registration window.** The seconds after a push before GitHub
-    registers checks cannot be held without `sleep` or a retry loop: a stated
-    fallback, not the normal path. On the watch Peer's "no checks registered
+  - **Registration window.** The seconds to about a minute after a push
+    before GitHub registers checks cannot be held without `sleep` or a retry
+    loop: a stated fallback, not the normal path. On the watch Peer's "no checks registered
     yet" `REVIEW`, Lead reports
     `STATUS: waiting on CI — no watch Peer: checks not registered yet for
     <sha>`. For that reason the Supervisor's next heartbeat turn (not the
