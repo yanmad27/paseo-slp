@@ -467,8 +467,8 @@ budget gets one reviewer per chunk.
   once and stop. You may approve a non-destructive request inside the Peer's
   scope; anything destructive or external goes into your report as
   `DECISION_NEEDED`. Pending permission ≠ stalled.
-- A Peer turn that ends with no signal line, in an error, or with no work
-  done is not a response: check its activity and any artifact, re-prompt
+- A Peer turn that ends in an error or without a signal line is not a
+  response: check its activity and any artifact, re-prompt
   once for the missing part, then archive it and relaunch fresh (step 3 below).
 - Stalled Peer (running, no activity for 6+ min, no pending permission, and
   its last activity is not a long foreground command such as a build, test
