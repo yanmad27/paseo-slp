@@ -601,6 +601,34 @@ environment is unreadable, slp-gc accepts its home binding only if it holds
 `--apply`. A readable environment is used as before. The report's
 `identification:` line says which source proved it (`home via env|lsof`).
 
+**Paseo started without the desktop app.** Normally the Supervisor is a child of
+the Paseo app. When Paseo is started without it, the Supervisor has parent pid 1
+(launchd). slp-gc then identifies Paseo only if **all** of this holds: the pid in
+`paseo.pid` is titled `Paseo Supervisor`; its uid is yours and equals the `uid` in
+`paseo.pid`; it started no later than `startedAt` in `paseo.pid` plus 5 seconds
+(a one-sided guard against a reused pid; a missing, unparsable or ambiguous time
+refuses); it has exactly one `Paseo Daemon` child and that daemon owns the
+listener from `paseo.pid`; and the home is positively proven, either by
+`PASEO_HOME` in its environment or by its writable `<home>/daemon.log` (`lsof`),
+never by a missing variable and never when a different home shows up. Any other
+parent (not the app, not pid 1) is refused with the reason in the report. These
+proofs guard against stale pid files, pid reuse and the wrong home; another
+process of the same user could fake them. In this mode there is no app main:
+renderer/GPU/utility helpers are report-only, and the memory tree is the
+Supervisor and everything below it. A terminal worker
+(`node <home>/terminal-worker/<version>/terminal-worker.mjs --paseo-terminal-worker ...`)
+is its own class wherever it runs (parent pid 1 or under the daemon); it and
+anything below it is never selected by the stale, memory or orphan rules, whoever
+owns it. Orphaned agent descendants (processes reparented to pid 1 that carry a
+`PASEO_AGENT_ID`) are stricter in this mode: they are eligible only with proof from the
+lineage ledger AND an owner whose valid record in this home is archived. Proof from
+the environment alone (a detached dev server started in a Paseo terminal inherits
+`PASEO_HOME` and `PASEO_AGENT_ID`), a missing owner (the ledger has no home column, so
+another home's row reads "missing") and a `pid:` owner are report-only here, and
+environment-only rows are not added to the ledger. Limit: a row that an app-mode
+tick already promoted from the environment into the ledger is not distinguishable
+in the ledger and can still qualify in this mode if its owner is archived.
+
 **Test mode.** With `SLP_GC_TEST=1` (fixtures only) an unset notifier, `paseo`
 CLI or `kill` override falls back to an inert no-op — never `osascript`, `PATH`,
 the ambient `PASEO_CLI`, the Paseo.app bundle, a real `kill` binary or a terminating

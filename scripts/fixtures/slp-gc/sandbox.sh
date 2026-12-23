@@ -194,8 +194,13 @@ T
 #!/bin/sh
 # stub ps: -p N reads ps.recheck (if present) filtered to that pid, otherwise the whole ps.txt.
 # SLPGC_ADD_SELF=1 adds a row for the caller (slp-gc) whose parent is claude 190: its process tree.
-pid=""; comm=""; while [ $# -gt 0 ]; do [ "$1" = -p ] && pid="$2"; [ "$1" = "comm=" ] && comm=1; shift; done
-if [ -n "$comm" ]; then   # -o comm= -p N: the executable path (fixture comm.N, else the first word of the command line)
+pid=""; comm=""; uidf=""; while [ $# -gt 0 ]; do [ "$1" = -p ] && pid="$2"; [ "$1" = "comm=" ] && comm=1; [ "$1" = "uid=,lstart=" ] && uidf=1; shift; done
+if [ -n "$uidf" ]; then   # -o uid=,lstart= -p N: the uid (fixture uid.N, else the caller's) and the start time of that pid
+  f="$SLPGC_FIX/ps.recheck"; [ -f "$f" ] || f="$SLPGC_FIX/ps.txt"
+  u="$(id -u)"; [ ! -f "$SLPGC_FIX/uid.$pid" ] || u="$(cat "$SLPGC_FIX/uid.$pid")"
+  [ ! -f "$SLPGC_FIX/lstart.$pid" ] || { echo "$u $(cat "$SLPGC_FIX/lstart.$pid")"; exit 0; }
+  awk -v p="$pid" -v u="$u" '$1 == p {print u, $6, $7, $8, $9, $10}' "$f"
+elif [ -n "$comm" ]; then   # -o comm= -p N: the executable path (fixture comm.N, else the first word of the command line)
   if [ -f "$SLPGC_FIX/comm.$pid" ]; then cat "$SLPGC_FIX/comm.$pid"
   else f="$SLPGC_FIX/ps.recheck"; [ -f "$f" ] || f="$SLPGC_FIX/ps.txt"; awk -v p="$pid" '$1 == p {print $11}' "$f"; fi
 elif [ -n "$pid" ]; then
@@ -234,7 +239,7 @@ case "$*" in
   *"-d txt"*) p=""; while [ $# -gt 0 ]; do [ "$1" = -p ] && p="$2"; shift; done
               [ -f "$SLPGC_FIX/txt.$p" ] && { echo "p$p"; echo ftxt; echo "n$(cat "$SLPGC_FIX/txt.$p")"; }; exit 0 ;;
 esac
-echo p111
+echo "p$(cat "$SLPGC_FIX/listener.pid" 2>/dev/null || echo 111)"
 S
   printf '#!/bin/sh\nsleep 2\ncat "$SLPGC_FIX/top.txt"\n' > "$SB/bin/top-slow"
   printf '#!/bin/sh\ncat "$SLPGC_FIX/vm_stat.txt"\n' > "$SB/bin/vm_stat"
