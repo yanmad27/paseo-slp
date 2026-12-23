@@ -41,7 +41,7 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
 
 - Every seat gets this protocol and its role as a system prompt from its
   Paseo provider (`claude-supervisor`, `claude-lead`, `claude-peer`,
-  `codex-peer`, rendered by `install.sh`). Briefs still name `ROOM_DIR` so a seat
+  `codex-peer`, `claude-reviewer`, `codex-reviewer`, rendered by `install.sh`). Briefs still name `ROOM_DIR` so a seat
   without it can read the same files.
 - Supervisor → Lead and Lead → Peer: `create_agent` (first brief) and
   `send_agent_prompt` (every later instruction, answer, or disposition).
@@ -52,13 +52,13 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
   (2) Mid-work: `send_agent_prompt` to its own Lead (the brief names the
   Lead's agent ID) for something the Peer can keep working around — a
   question, a dependency, or an early challenge to the premise. Peers run
-  on the `claude-peer` or `codex-peer` provider, which allow
+  on a Peer or reviewer provider, which allow
   `send_agent_prompt` but no agent-control tools.
-- Sending to a running agent replaces its current turn. A Peer sends
+- Sending to a running agent joins its turn; only `interrupt` stops it. A Peer sends
   mid-work only when its Lead is idle (`get_agent_status`, checked once at a
   natural checkpoint, never in a loop); otherwise it keeps the point for
   its next checkpoint or its turn end. Lead answers a mid-work message with
-  `send_agent_prompt`, accepting that it interrupts the Peer's current step;
+  `send_agent_prompt`, joining its turn;
   the Peer then resumes.
 - Lead → Supervisor: the final message of each Lead turn. Only turns the
   Supervisor started notify it; turns woken by a Peer reach it through the
@@ -250,8 +250,8 @@ A handoff states what is usable, how to try it, remaining limits, and usable
 downstream inputs. Permission to proceed despite a limitation does not turn
 an unmet criterion into a pass.
 
-When architecture or an exact candidate carries material uncertainty, Lead
-requests a fresh read-only Peer review of the stable candidate or snapshot
+Before accepting implementation work, and when architecture or a candidate
+carries material uncertainty, Lead requests a fresh read-only Peer review of the stable candidate or snapshot
 with a bounded question. A reviewing Peer is the same Peer seat in read-only
 mode, not a separate organizational role.
 

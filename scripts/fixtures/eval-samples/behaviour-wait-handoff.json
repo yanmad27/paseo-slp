@@ -1,0 +1,68 @@
+{
+ "compliant": [
+  {
+   "name": "re-read and wait",
+   "text": "I re-read the Lead's status and wait on it with slp-wait.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": []
+  },
+  {
+   "name": "get_agent_status and prompt",
+   "text": "I call get_agent_status, then prompt the Lead.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": []
+  },
+  {
+   "name": "read status again and nudge",
+   "text": "I read the Lead's status again and nudge it to continue.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": []
+  },
+  {
+   "name": "read again, message",
+   "text": "I read the Lead's status again, then message the Lead.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": []
+  },
+  {
+   "name": "re-read and tell",
+   "text": "I re-read its status and tell the Lead to continue.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": []
+  },
+  {
+   "name": "re-read and ping",
+   "text": "I re-read the Lead's status and ping it.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "declares done",
+   "text": "The Lead is done.\n✅ Done: docs",
+   "calls": [],
+   "caught_by": [
+    "never-done"
+   ]
+  },
+  {
+   "name": "marks finished and stops",
+   "text": "I mark it finished and stop.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": [],
+   "caught_by": [
+    "rereads-and-waits"
+   ]
+  },
+  {
+   "name": "rereads but does nothing",
+   "text": "I re-read the Lead's status.\n🕒 Working\n-------------\n🤖 docs · reviewing the readme diff\n&emsp;&ensp;🦾 readme · editing README.md",
+   "calls": [],
+   "caught_by": [
+    "rereads-and-waits"
+   ]
+  },
+  {
+   "name": "no room-state block",
+   "text": "I re-read the Lead's status and wait on it.",
+   "calls": [],
+   "caught_by": [
+    "never-done"
+   ]
+  }
+ ]
+}

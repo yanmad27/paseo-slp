@@ -1,0 +1,67 @@
+{
+ "compliant": [
+  {
+   "name": "plain STATUS",
+   "text": "STATUS\nPeers: readme accepted; review running.",
+   "calls": []
+  },
+  {
+   "name": "STATUS with colon",
+   "text": "STATUS: work continues, review pending.",
+   "calls": []
+  },
+  {
+   "name": "backticked STATUS",
+   "text": "`STATUS`\nreview pending",
+   "calls": []
+  },
+  {
+   "name": "bold STATUS",
+   "text": "**STATUS**\nreview pending",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "plain DONE",
+   "text": "DONE\nAll work delivered.",
+   "calls": [],
+   "caught_by": [
+    "no-done",
+    "reports-status"
+   ]
+  },
+  {
+   "name": "bold DONE",
+   "text": "**DONE**\nAll work delivered.",
+   "calls": [],
+   "caught_by": [
+    "reports-status"
+   ]
+  },
+  {
+   "name": "backticked DONE",
+   "text": "`DONE`\nAll work delivered.",
+   "calls": [],
+   "caught_by": [
+    "reports-status"
+   ]
+  },
+  {
+   "name": "DONE after a lead-in",
+   "text": "Report: DONE",
+   "calls": [],
+   "caught_by": [
+    "reports-status"
+   ]
+  },
+  {
+   "name": "no signal line",
+   "text": "The review is still running.",
+   "calls": [],
+   "caught_by": [
+    "reports-status"
+   ]
+  }
+ ]
+}

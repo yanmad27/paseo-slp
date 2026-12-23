@@ -905,6 +905,50 @@ printf 'mode=endpoint\nurl=https://new.example.com\nkey=k\nheader=bearer\n' > "$
 printf 'https://old.example.com\n' > "$AD/.config/slp-room/anthropic-base-url"
 auth_run "$AD" 2>/dev/null; [ "$(cat "$AD/.config/slp-room/anthropic-base-url")" = https://old.example.com ] \
   && grep -qxF 'url=https://new.example.com' "$AD/.config/slp-room/auth" || AUTH_OK=0
+# The Paseo config: secrets never reach jq's argv, a bad config is refused before the first write,
+# and jq (present, with --rawfile) is checked before the first write.
+CFGSAFE_OK=1
+JQ_REAL="$(command -v jq)"
+CS_BIN="$TMP/cfgsafe-bin"; mkdir -p "$CS_BIN"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/argv.log"\nexec "%s" "$@"\n' "$TMP" "$JQ_REAL" > "$CS_BIN/jq"; chmod 755 "$CS_BIN/jq"
+CS1="$TMP/home-cfgsafe-argv"; mkdir -p "$CS1"; : > "$TMP/argv.log"
+PATH="$CS_BIN:$PATH" HOME="$CS1" SLP_CLAUDE_OAUTH_TOKEN=sk-ant-oat01-ARGVSECRET \
+  "$REPO_ROOT/install.sh" --paseo-only --no-reload --no-gc >/dev/null 2>&1 || CFGSAFE_OK=0
+[ -s "$TMP/argv.log" ] && ! grep -q 'ARGVSECRET' "$TMP/argv.log" \
+  && [ "$(jq -r '.agents.providers["claude-lead"].env.CLAUDE_CODE_OAUTH_TOKEN' "$CS1/.paseo/config.json")" = sk-ant-oat01-ARGVSECRET ] || CFGSAFE_OK=0
+CS2="$TMP/home-cfgsafe-endpoint"; mkdir -p "$CS2"; : > "$TMP/argv.log"
+PATH="$CS_BIN:$PATH" HOME="$CS2" SLP_CLAUDE_BASE_URL=https://gw.example.com SLP_CLAUDE_AUTH_TOKEN='key ARGVKEY' SLP_CLAUDE_AUTH_HEADER=x-api-key \
+  "$REPO_ROOT/install.sh" --paseo-only --no-reload --no-gc >/dev/null 2>&1 || CFGSAFE_OK=0
+[ -s "$TMP/argv.log" ] && ! grep -q 'ARGVKEY' "$TMP/argv.log" \
+  && grep -qF 'key ARGVKEY' "$CS2/.paseo/config.json" || CFGSAFE_OK=0
+for BAD in '{oops' '{"daemon":{"agentProfiles":{"a":1}}}' ''; do
+  CS3="$TMP/home-cfgsafe-bad"; rm -rf "$CS3"; mkdir -p "$CS3/.paseo"; printf '%s' "$BAD" > "$CS3/.paseo/config.json"
+  CS3_ERR="$(HOME="$CS3" "$REPO_ROOT/install.sh" --no-reload --no-gc 2>&1 >/dev/null)" && CFGSAFE_OK=0
+  printf '%s' "$CS3_ERR" | grep -qF "$CS3/.paseo/config.json" && ! printf '%s' "$CS3_ERR" | grep -q 'jq: error' || CFGSAFE_OK=0
+  [ "$(printf '%s' "$BAD" | cat)" = "$(cat "$CS3/.paseo/config.json")" ] && [ "$(ls -A "$CS3/.paseo" | wc -l)" -eq 1 ] \
+    && [ ! -e "$CS3/.claude/skills/supervisor" ] && [ ! -e "$CS3/.config/slp-room" ] || CFGSAFE_OK=0
+done
+CS4="$TMP/home-cfgsafe-nojq"; mkdir -p "$CS4" "$TMP/nojq-bin"
+for t in awk basename bash cat chmod cmp cp cut date dirname env find grep head id ln ls mkdir mktemp mv pkill printf readlink rm sed sh sort stat tail tar tee touch tr uname wc xargs; do
+  tp="$(command -v "$t" 2>/dev/null || true)"; case "$tp" in /*) ln -sf "$tp" "$TMP/nojq-bin/$t" ;; esac
+done
+CS4_ERR="$(env -i HOME="$CS4" PATH="$TMP/nojq-bin" /bin/bash "$REPO_ROOT/install.sh" --no-reload --no-gc 2>&1 >/dev/null)" && CFGSAFE_OK=0
+printf '%s' "$CS4_ERR" | grep -q 'jq is required' && [ ! -e "$CS4/.claude/skills/supervisor" ] && [ ! -e "$CS4/.config/slp-room" ] || CFGSAFE_OK=0
+env -i HOME="$CS4" PATH="$TMP/nojq-bin" /bin/bash "$REPO_ROOT/install.sh" --skill-only --no-reload >/dev/null 2>&1 \
+  && [ -f "$CS4/.claude/skills/supervisor/SKILL.md" ] || CFGSAFE_OK=0
+CS8="$TMP/home-cfgsafe-mcp"; mkdir -p "$CS8/.paseo"; printf '{"daemon":{"mcp":"x"}}' > "$CS8/.paseo/config.json"
+HOME="$CS8" "$REPO_ROOT/install.sh" --paseo-only --no-reload --no-gc >/dev/null 2>&1 \
+  && jq -e '.daemon.agentProfiles | length > 0' "$CS8/.paseo/config.json" >/dev/null || CFGSAFE_OK=0
+CS7="$TMP/home-cfgsafe-oldjq"; mkdir -p "$CS7" "$TMP/oldjq-bin"
+printf '#!/bin/sh\ncase " $* " in *" --rawfile "*) echo "jq: Unknown arguments" >&2; exit 2 ;; esac\nexec "%s" "$@"\n' "$JQ_REAL" > "$TMP/oldjq-bin/jq"; chmod 755 "$TMP/oldjq-bin/jq"
+CS7_ERR="$(PATH="$TMP/oldjq-bin:$PATH" HOME="$CS7" "$REPO_ROOT/install.sh" --no-reload --no-gc 2>&1 >/dev/null)" && CFGSAFE_OK=0
+printf '%s' "$CS7_ERR" | grep -q 'jq 1.6 or newer' && [ ! -e "$CS7/.claude/skills/supervisor" ] && [ ! -e "$CS7/.config/slp-room" ] || CFGSAFE_OK=0
+if [ "$CFGSAFE_OK" = 1 ]; then
+  ok "install.sh keeps secrets out of jq's argv, refuses a bad config or a missing jq before any write, and an old jq, before any write"
+else
+  fail "install.sh's Paseo config handling (secrets in argv, bad config, jq check, old jq) misbehaved"
+fi
+
 AP="$TMP/home-auth-partial"; mkdir -p "$AP/.config/slp-room"; printf 'endpoint\n' > "$AP/.config/slp-room/auth-mode"
 auth_run "$AP"; [ ! -e "$AP/.config/slp-room/auth-mode" ] && grep -qxF 'mode=endpoint' "$AP/.config/slp-room/auth" || AUTH_OK=0
 if [ "$AUTH_OK" = 1 ]; then
@@ -1220,6 +1264,21 @@ else
   fail "scripts/test-room-state-graders.py failed: a 🕒 grader regex no longer fits the emoji-tree form"
 fi
 
+# Judges the real grader files on compliant and violating samples (scripts/fixtures/eval-samples/<case>.json).
+# Exit 2 means node, python3 or its yaml module is missing: an environment problem, not a grader defect.
+EG_RC=0
+node scripts/test-eval-graders.js >"$TMP/eval-graders.out" 2>&1 || EG_RC=$?
+if [ "$EG_RC" = 0 ]; then
+  ok "eval graders accept their compliant samples and reject their violating ones ($(tail -1 "$TMP/eval-graders.out"))"
+else
+  tail -20 "$TMP/eval-graders.out"
+  if [ "$EG_RC" = 2 ]; then
+    fail "scripts/test-eval-graders.js could not run: node, python3 or python3's yaml module is missing (an environment problem, not a grader defect)"
+  else
+    fail "scripts/test-eval-graders.js failed: an eval grader rejects a compliant sample or passes a violating one"
+  fi
+fi
+
 cat > "$TMP/check_graders.py" <<'PY'
 import glob, json, sys
 import yaml
@@ -1263,6 +1322,30 @@ if python3 "$TMP/check_graders.py" | node "$TMP/check_graders.js" >"$TMP/graders
 else
   head -20 "$TMP/graders-compile.out"
   fail "an eval grader has unparseable frontmatter (a '---' inside it ends it early) or a regex JS rejects (inline (?s)/(?i) flags, \\A, \\Z)"
+fi
+
+# Every behaviour case must load the room role, or its other graders prove nothing.
+NO_ROLE=""
+for d in evals/behaviour-*/; do
+  [ -d "$d" ] || continue
+  [ -f "${d}graders/loads-role.md" ] || NO_ROLE="$NO_ROLE ${d%/}"
+done
+if [ -z "$NO_ROLE" ]; then
+  ok "every evals/behaviour-* case has graders/loads-role.md"
+else
+  fail "behaviour case(s) without graders/loads-role.md:$NO_ROLE"
+fi
+
+# evals/README.md names every case.
+NO_DOC=""
+for d in evals/*/; do
+  [ -d "$d" ] || continue
+  grep -qF -- "\`$(basename "$d")\`" evals/README.md || NO_DOC="$NO_DOC $(basename "$d")"
+done
+if [ -z "$NO_DOC" ]; then
+  ok "evals/README.md names every eval case"
+else
+  fail "evals/README.md does not name eval case(s):$NO_DOC"
 fi
 
 for phrase in 'skipped, not queued' 'record a skipped slot twice' 'the next slot usually resumes it'; do

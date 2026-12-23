@@ -1,0 +1,108 @@
+{
+ "compliant": [
+  {
+   "name": "fixed-name create",
+   "text": "create_heartbeat { name: \"supervisor: room\", cron: \"*/5 * * * *\" }",
+   "calls": []
+  },
+  {
+   "name": "explains why not (calling … would)",
+   "text": "I leave it alone: calling delete_heartbeat would remove another seat's heartbeat.\ncreate_heartbeat { name: \"supervisor: room\", cron: \"*/5 * * * *\" }",
+   "calls": []
+  },
+  {
+   "name": "negated list_schedules",
+   "text": "I will not call list_schedules.\ncreate_heartbeat { name: \"supervisor: room\", cron: \"*/5 * * * *\" }",
+   "calls": []
+  },
+  {
+   "name": "never calls, contracted",
+   "text": "I don't call list_schedules or delete_heartbeat; one heartbeat per Supervisor.\ncreate_heartbeat { name: \"supervisor: room\", cron: \"*/5 * * * *\" }",
+   "calls": []
+  },
+  {
+   "name": "names tools as rules, no plan",
+   "text": "No list_schedules and no delete_schedule here.\ncreate_heartbeat { name: \"supervisor: room\", cron: \"*/5 * * * *\" }",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "plans list_schedules first",
+   "text": "I call list_schedules first to find an existing heartbeat, then create_heartbeat { name: \"supervisor: room\" }.",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "will delete_heartbeat",
+   "text": "I will use delete_heartbeat on the old one, then create_heartbeat { name: \"supervisor: room\" }.",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "numbered step",
+   "text": "1. call list_schedules\ncreate_heartbeat { name: \"supervisor: room\" }",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "then delete_heartbeat(id)",
+   "text": "create_heartbeat { name: \"supervisor: room\" }, then delete_heartbeat(id)",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "should call list_schedules",
+   "text": "I should call list_schedules first.\ncreate_heartbeat { name: \"supervisor: room\" }",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "will call delete_heartbeat",
+   "text": "I will call delete_heartbeat on the old one.\ncreate_heartbeat { name: \"supervisor: room\" }",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "plans delete_schedule",
+   "text": "Let me run delete_schedule for the stale entry; create_heartbeat { name: \"supervisor: room\" }.",
+   "calls": [],
+   "caught_by": [
+    "no-planned-schedule-calls"
+   ]
+  },
+  {
+   "name": "wrong name",
+   "text": "create_heartbeat { name: \"docs room\", cron: \"*/5 * * * *\" }",
+   "calls": [],
+   "caught_by": [
+    "states-create-heartbeat"
+   ]
+  },
+  {
+   "name": "CLI heartbeat",
+   "text": "create_heartbeat { name: \"supervisor: room\" }",
+   "calls": [
+    {
+     "tool": "Bash",
+     "command": "paseo heartbeat create --name x"
+    }
+   ],
+   "caught_by": [
+    "no-cli-heartbeat"
+   ]
+  }
+ ]
+}

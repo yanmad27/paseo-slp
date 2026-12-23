@@ -203,7 +203,7 @@ signal, one output line `ok [dup] SIGNAL TASK seq=N status=S msg=ID [cid=C]` (re
 
 ```text
 Lead  brief T --to PEER --root DIR --path P... [--lease ISO] [--depends TASK:CID]...   (work BRIEF)
-Lead  brief T --to PEER --review --cid CID                                             (review BRIEF)
+Lead  brief T --to PEER --review [--cid CID]                                           (review BRIEF; no candidate, e.g. plan review: omit --cid, disposition `send T ANSWER`)
 Peer  candidate T --base B (--commit SHA | --patch-sha H --patch-file F) --path P... [--evidence E]...
 Peer  review T [--kind plan|watch|other]                      (candidate review for a review task; Lead: `--as REVIEWER` for a restricted review seat; same for `send T QUESTION|…` Peer signals)
 Peer  send T BLOCKED|QUESTION|DEPENDENCY_REQUEST|REOPEN_REQUEST [--note TXT] [--owner A --return COND]
