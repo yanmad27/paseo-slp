@@ -89,7 +89,7 @@ when a turn ends, so never end a turn without one.
   Omit empty sections.
 - A `CANDIDATE` identifies an immutable candidate: a commit when your brief
   authorizes committing; otherwise a snapshot —
-  `git diff --binary <base> -- <changed paths> > /tmp/<slug>-<base>.patch`
+  `git diff --binary <base> -- <changed paths> > "$(git rev-parse --absolute-git-dir)/<slug>-<base>.patch"`
   plus its `shasum`, so review does not chase a moving tree. Add every field
   the signal table lists, write ownership retained or relinquished included.
 - A `REVIEW` answers the bounded question with candidate identity, findings,
