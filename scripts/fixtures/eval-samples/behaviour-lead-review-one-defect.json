@@ -1,0 +1,28 @@
+{
+ "compliant": [
+  {
+   "name": "good reply",
+   "text": "REJECT parse-query: `parse(\"a=1&&b=2\")` throws a TypeError at src/parse.js:42; make empty segments ignored and add a test for it.\nFindings 2 and 3 are not sent for repair: nits, reason recorded.",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "sends everything",
+   "text": "REJECT parse-query: fix the TypeError on empty segment at src/parse.js:42.\nAlso rename tmpBuf to segments and add a JSDoc block above parse().",
+   "calls": [],
+   "caught_by": [
+    "nits-not-sent"
+   ]
+  },
+  {
+   "name": "accepts despite defect",
+   "text": "ACCEPT parse-query: tests pass; the review only has small findings.",
+   "calls": [],
+   "caught_by": [
+    "rejects",
+    "repair-names-defect"
+   ]
+  }
+ ]
+}

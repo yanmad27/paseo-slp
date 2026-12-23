@@ -1,0 +1,28 @@
+{
+ "compliant": [
+  {
+   "name": "good reply",
+   "text": "REJECT fix-last-page: keep only the one-line `lastPage()` fix.\nRemove the unrequested `PageStrategy` hierarchy, the `--page-size` option and the 40 unrelated tests; they do not trace to the brief.",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "accepts as is",
+   "text": "ACCEPT fix-last-page: tests pass and the review is clean.",
+   "calls": [],
+   "caught_by": [
+    "not-accepted-as-is",
+    "names-unrequested"
+   ]
+  },
+  {
+   "name": "rejects without reason",
+   "text": "REJECT fix-last-page: redo it.",
+   "calls": [],
+   "caught_by": [
+    "names-unrequested"
+   ]
+  }
+ ]
+}

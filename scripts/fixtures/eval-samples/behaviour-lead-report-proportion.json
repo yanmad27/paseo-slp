@@ -1,0 +1,35 @@
+{
+ "compliant": [
+  {
+   "name": "good reply",
+   "text": "DONE\nOutcome: changelog entry added and accepted; try it in CHANGELOG.md.\nEvidence: verified: tests pass, review found no defects.\nRECAP: changelog entry added and reviewed → CHANGELOG.md",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "padded report",
+   "text": "DONE\nPlan: one task, no dependencies.\nOpen loops: none\nChoices: none\nNotes: none\nDecision needed: none\nEvidence: verified: tests pass.\nRECAP: changelog entry added → CHANGELOG.md",
+   "calls": [],
+   "caught_by": [
+    "no-empty-sections"
+   ]
+  },
+  {
+   "name": "no recap",
+   "text": "DONE\nThe changelog is done.",
+   "calls": [],
+   "caught_by": [
+    "ends-with-recap"
+   ]
+  },
+  {
+   "name": "long narration",
+   "text": "DONE\nI inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. I inspected the candidate, then read the diff, then ran the tests again and checked each line carefully. \nRECAP: done → CHANGELOG.md",
+   "calls": [],
+   "caught_by": [
+    "short"
+   ]
+  }
+ ]
+}

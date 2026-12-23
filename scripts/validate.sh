@@ -1453,6 +1453,27 @@ else
   fail "a rendered prompt lacks the stop-by-exact-PID rule"
 fi
 
+# Review-real-defects and proportion rules: the rendered Lead and Peer prompts keep their key phrases
+# (a defect needs a concrete failure, "no defects found" is a full answer, other findings get a recorded
+# reason and no repair, a disputed plausible failure is checked, a re-review looks only at the repair), and every
+# seat reads the shared Proportion rule (simplest thing that meets the outcome, result-first reports).
+RD_OK=1
+for spec in "lead|Judge each finding by its evidence|always count when shown|no repair, no further|never dismissed|no fresh hunt" \
+            "peer|A defect needs a|never dig just to find something|a serious failure you suspect but cannot|A re-review checks the repair" \
+            "supervisor|## Proportion|the simplest thing that meets the outcome|gives the result first" \
+            "lead|## Proportion|the simplest thing that meets the outcome|gives the result first" \
+            "peer|## Proportion|the simplest thing that meets the outcome|gives the result first"; do
+  IFS='|' read -r -a rd_parts <<<"$spec"
+  for phrase in "${rd_parts[@]:1}"; do
+    grep -qF -- "$phrase" "$ROOM/${rd_parts[0]}.md" || { RD_OK=0; echo "  rendered ${rd_parts[0]} prompt lacks: $phrase"; }
+  done
+done
+if [ "$RD_OK" = 1 ]; then
+  ok "rendered Lead and Peer prompts keep the real-defects review rules; every seat reads the Proportion rule"
+else
+  fail "a rendered prompt lacks a real-defects review or Proportion rule phrase"
+fi
+
 # The same no-growth rule for the Jev-on render (--jev), pinned to the d935943 Jev-on sizes.
 JBH="$TMP/home-budget-jev"
 mk_jev_home "$JBH"

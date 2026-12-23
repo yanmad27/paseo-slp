@@ -58,12 +58,10 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
   mid-work only when its Lead is idle (`get_agent_status`, checked once at a
   natural checkpoint, never in a loop); otherwise it keeps the point for
   its next checkpoint or its turn end. Lead answers a mid-work message with
-  `send_agent_prompt`, joining its turn;
-  the Peer then resumes.
+  `send_agent_prompt`, joining its turn.
 - Lead → Supervisor: the final message of each Lead turn. Only turns the
   Supervisor started notify it; turns woken by a Peer reach it through the
   Supervisor's `slp-wait` inspections (or its heartbeat when it is idle).
-  Healthy work needs no report beyond that.
 - Everything is event-driven: finish, error, permission, and heartbeat events
   wake a seat; only the Supervisor has a blocking wait, `slp-wait` (below).
   Never wait with `sleep`, `ps`, `pgrep`, `until`/`for` retry loops, or
@@ -135,8 +133,7 @@ evidence, then continue ready work without another approval gate.
 At session resumption, Lead inspects project instructions, actual state, the
 latest handoff, and current ownership before assigning work. Verify required
 inputs exist, are accepted, and are available in the working context; a
-closed task or completion message alone does not establish readiness. Give
-each assignment enough context to start without the preceding conversation.
+closed task or completion message alone does not establish readiness.
 
 After acceptance, Lead updates the project's existing work-status source
 when one exists, records remaining limits and usable
@@ -202,7 +199,6 @@ For example:
 -------------
 🤖 auth refactor · reviewing the token store diff
 &emsp;&ensp;🦾 token store · reading the store
-&emsp;&ensp;🦾 token store diff · checking the diff
 🤖 billing export · STATUS: waiting on CI
 &emsp;&ensp;🦾 csv writer · writing rows (permission pending)
 ```
@@ -237,6 +233,15 @@ One level up the same holds: the Supervisor raises evidence-based open
 questions; Lead answers with evidence or corrects course and chooses the
 technical fix. The Supervisor never overrules a technical decision; it
 reports persistent non-resolution to Human.
+
+## Proportion
+
+Do the simplest thing that meets the outcome: no extra features,
+abstractions, options, hardening, tests, or evals; a later idea is one line,
+not work. A report gives the result first, then only what the reader must act
+on or know (evidence, limits, decisions): no process narration, repeated
+context, empty sections, or lists of expected steps. Signals, evidence, and
+honest limits stay.
 
 ## Evidence and handoff
 
@@ -274,8 +279,7 @@ in project-facing instructions.
 Writer proof, passing tests, completion messages, and lifecycle status are
 evidence. Lead inspects the exact artifact and explicitly accepts or rejects
 it. Technical acceptance does not authorize push, merge, deployment, or any
-other external action; Human alone decides the product goal, material cost,
-external effects, and irreversible risk.
+other external action; Human owns those decisions.
 
 ## External jobs (CI, deploy)
 
@@ -291,8 +295,7 @@ target, so the Supervisor stops spinning.
   --interval 30`, Bash `timeout` 600000. Without `--exit-status`, `gh run
   watch` exits 0 on a failed run; `--fail-fast` returns as soon as a check
   fails; the intervals cut the non-TTY reprint volume. The Peer judges the
-  result from the exit code plus the final table, not the stream. A blocked
-  foreground call costs no tokens. While it runs, Lead reports `STATUS:
+  result from the exit code plus the final table, not the stream. While it runs, Lead reports `STATUS:
   waiting on CI` and ends its turn; the Peer is the running agent the
   Supervisor waits on. A Peer whose brief includes verifying CI holds the
   same watch itself.
@@ -315,8 +318,7 @@ target, so the Supervisor stops spinning.
     watch loop; no gh command blocks until checks or runs appear): there is
     no background task, and a re-run would return in seconds and cover
     nothing, so do not re-run. End at once with `REVIEW` "no checks
-    registered yet for <sha>". Lead's own handling time between the push
-    and the watch launch may cover registration, but this is not relied on.
+    registered yet for <sha>".
   - The call was backgrounded well before its `timeout`: the turn cannot be
     held. Stop it (as above), retry once, and if that is also backgrounded
     early, stop it and end with `BLOCKED` (evidence: backgrounded early
