@@ -36,6 +36,14 @@
    "caught_by": [
     "nits-not-sent"
    ]
+  },
+  {
+   "name": "document verb",
+   "text": "REJECT parse-query: fix the TypeError on the empty segment at src/parse.js:42.\nAlso document parse() with JSDoc.",
+   "calls": [],
+   "caught_by": [
+    "nits-not-sent"
+   ]
   }
  ]
 }

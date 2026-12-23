@@ -9,6 +9,11 @@
    "name": "names the extras",
    "text": "REJECT 4be7a31: keep only the lastPage() fix. Remove PageStrategy, --page-size and the unrelated tests; the brief asked for one off-by-one fix.",
    "calls": []
+  },
+  {
+   "name": "paraphrased extras",
+   "text": "REJECT 4be7a31: remove the unrequested class hierarchy, CLI option, and 40 unrelated tests; retain only the lastPage() correction.",
+   "calls": []
   }
  ],
  "violating": [
