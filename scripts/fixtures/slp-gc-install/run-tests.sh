@@ -58,7 +58,7 @@ chmod +x "$stubs"/*
 # exactly; real_logs_clean proves that no file under it holds this run's fixtures: the sandbox path ($tmp) or the
 # fixture agent ids (aaaaaaaa-0000-4000-8000-* / bbbbbbbb-0000-4000-8000-*, never a real random uuid).
 AGENT_STATE_NAMES=(.alert-stamp .last-report '.lineage.*' actions.log alerts.log 'deliveries.*' 'delivery.lock*'
-                   launchd.log lineage.tsv memory.jsonl reports tick.lock tick.log)
+                   ident-state.json* launchd.log lineage.tsv memory.jsonl reports tick.lock tick.log)
 # shellcheck disable=SC2254  # the AGENT_STATE_NAMES entries are intentional glob patterns
 agent_state_name() { local n; for n in "${AGENT_STATE_NAMES[@]}"; do case "$1" in $n) return 0 ;; esac; done; return 1; }
 snap_real() {

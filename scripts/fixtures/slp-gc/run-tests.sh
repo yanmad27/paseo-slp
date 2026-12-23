@@ -36,6 +36,9 @@ nogc() { rm -f "$FX_PHOME"/schedules/0000000[ab].json; find "$FX_PHOME/agents" -
 set_inspect() { local at="$3"; [ "$at" != @disk ] || at="$(jq -c .archivedAt "$(agent_file "$1")")"
   printf '{"Id":"%s","Archived":%s,"ArchivedAt":%s,"Status":"%s","ParentAgentId":null,"Cwd":"/tmp/fx","Worktree":null}\n' "${5:-$1}" "$2" "$at" "$4" > "$FX_FIX/inspect-$1.json"; }
 ARCH_AT=@disk
+# SLPGC_PART=<file>: run only that sourced part (development; the full run sources every part)
+# shellcheck source=/dev/null
+if [ -n "${SLPGC_PART:-}" ]; then . "$HERE/$SLPGC_PART"; [ "$FAILED" = 0 ]; exit; fi
 
 # --- (i) report is read-only ---------------------------------------------------------------------
 # the retention scan (find/du/git) is slow, so the fixtures skip it (test-only SLP_GC_SKIP_RETENTION) except here
@@ -187,8 +190,8 @@ fresh; nogc; fx_gc report --apply --kill-over-memory >/dev/null 2>&1
 check "--kill-over-memory alone signals only the over-threshold helper" test "$(kills)" = "-TERM 102 "
 fresh; nogc; SLPGC_ADD_SELF=1 fx_gc report --apply --kill-stale-processes > "$WORK/self.txt" 2>&1
 check "the process tree slp-gc runs in (an old ppid-1 claude that is its ancestor) is never signalled" bash -c "! grep -q ' 190\$' '$FX_LOGS/kill.log' && grep -q 'protected: in slp-gc' '$WORK/self.txt'"
-fresh; nogc; FX_INVOKER=$A_LIVE fx_gc report --apply --kill-stale-processes >/dev/null 2>&1
-check "processes of the invoking agent are protected whichever agent that is (invoker = A_LIVE: 122/125/130/190 stay)" bash -c "! grep -qE ' (122|125|130|190)\$' '$FX_LOGS/kill.log'"
+fresh; nogc; FX_INVOKER=$A_STALE fx_gc report --apply --kill-stale-processes >/dev/null 2>&1
+check "processes of the invoking agent are protected whichever agent that is (invoker = A_STALE: 122/125/130/190 stay)" bash -c "! grep -qE ' (122|125|130|190)\$' '$FX_LOGS/kill.log'"
 fresh; nogc; del_line 122
 fx_gc report --apply --kill-stale-processes >/dev/null 2>&1
 check "repair 3/env: a process whose env is unreadable is never signalled by the stale rule" test "$(kills)" = "-TERM 130 -TERM 190 "
@@ -886,5 +889,8 @@ for ch in '\302\205' '\342\200\250' '\342\200\251'; do
 done
 check "H3 ledger_append and ledger_mark remove their mktemp file on every failure path (static)" bash -c "for f in ledger_mark ledger_append; do sed -n \"/^\$f()/,/^}/p\" '$GC' | grep -q 'rm -f \"\\\$TL\"' || exit 1; done"
 check "H3 the paths are checked with the stricter utf8_ok (static: rejects U+0080-9F, U+2028, U+2029)" grep -q 'x{80}-\\x{9f}\\x{2028}\\x{2029}' "$GC"
+
+# --- identification, stale rule, notices (PR: slp-gc identification) ---
+. "$HERE/run-tests-ident.sh"
 
 [ "$FAILED" = 0 ] || exit 1

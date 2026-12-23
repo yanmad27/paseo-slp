@@ -50,8 +50,8 @@ Peer → Lead         signals at turn end, plus mid-work messages
 **Lead ⇄ Peer.** A Peer reports at the end of its turn, and can also message
 its Lead mid-work (`send_agent_prompt`; the brief names the Lead's agent ID)
 with a question, a missing dependency, or an early challenge while it keeps
-working on unaffected parts. Because Paseo delivers a message to a running
-agent by interrupting its turn, a Peer only sends when its Lead is idle,
+working on unaffected parts. Because a message to a running
+agent joins its turn, a Peer only sends when its Lead is idle,
 and the Lead's short answer lets the Peer resume where it was.
 
 **Debate.** A Peer that finds the Lead's premise wrong answers with a signal
@@ -568,6 +568,33 @@ notification, no cleanup); it prints the Supervisor id and exits 0 delivered,
 3 nothing sent on purpose (no open Supervisor, pending permission, delivery disabled), 1 not delivered (send failed, or the ledger row could not be written).
 
 
+**When cleanup is off.** If slp-gc cannot identify Paseo for the home (no
+`paseo.pid`, no matching Supervisor and daemon, an unproven home), every cleanup
+action is refused. This used to be silent. Now the text report and an `--apply` run
+open with `CLEANUP IS OFF: <reason>. What to do: <hint>`, and `report --json` has a
+stable `cleanup` field (`active`, `code`, `reason`, `hint`). `tick` also tells the
+person once per change of state, through the open Supervisor of the same home
+(the route alerts use; it needs no identification and cannot reach another
+home's agent): after the failure has lasted 3 ticks and 3 minutes (one failed
+reading while Paseo restarts sends nothing), and once more when cleanup is active
+again after an announced failure (that notice says cleanup now acts again under
+the existing `slp-gc.conf`, including memory kills where enabled, which can stop
+processes started by agents that are still open). The message starts with `SLP-GC NOTICE`, is not
+an alert, grants no authority and lists no candidates. A notice counts as sent
+only after delivery; an undelivered one is retried at most every 15 minutes.
+State is in `ident-state.json` in the state dir. After an upgrade, a machine
+whose `actions.log` shows earlier identification refusals gets the "active again"
+notice on its first successful identification; machines that only ran report-only
+ticks have no such log and get none.
+
+**What the stale rule needs.** `kill-stale` selects an agent-family process
+(an agent child, `slp-wait`, `paseo wait`) only when its owning agent
+(`PASEO_AGENT_ID`) is proven **archived** or **missing**, for every parent,
+including launchd (parent pid 1). An owner that is live, unknown, or absent from
+the environment is never eligible. "Missing" counts only when the agent index is
+complete: a failed `find` or an unreadable record makes the owner "unknown".
+Every signal is re-proved by a fresh evaluation just before it is sent.
+
 **Identification without an environment.** The Paseo app's own "Paseo Supervisor"
 process rewrites its title, so `ps -E` shows no environment for it. When its
 environment is unreadable, slp-gc accepts its home binding only if it holds
@@ -575,6 +602,36 @@ environment is unreadable, slp-gc accepts its home binding only if it holds
 `daemon.log`; anything else (no entry, another home, both) still refuses
 `--apply`. A readable environment is used as before. The report's
 `identification:` line says which source proved it (`home via env|lsof`).
+
+**Paseo started without the desktop app.** Normally the Supervisor is a child of
+the Paseo app. When Paseo is started without it, the Supervisor has parent pid 1
+(launchd). slp-gc then identifies Paseo only if **all** of this holds: the pid in
+`paseo.pid` is titled `Paseo Supervisor`; its uid is yours and equals the `uid` in
+`paseo.pid`; it started no later than `startedAt` in `paseo.pid` plus 5 seconds
+(a one-sided guard against a reused pid; a missing, unparsable or ambiguous time
+refuses); it has exactly one `Paseo Daemon` child and that daemon owns the
+listener from `paseo.pid`; and the home is positively proven, either by
+`PASEO_HOME` in its environment or by its writable `<home>/daemon.log` (`lsof`),
+never by a missing variable and never when a different home shows up. Any other
+parent (not the app, not pid 1) is refused with the reason in the report. These
+proofs guard against stale pid files, pid reuse and the wrong home; another
+process of the same user could fake them. In this mode there is no app main:
+renderer/GPU/utility helpers are report-only, and the memory tree is the
+Supervisor and everything below it. A terminal worker
+(`node <home>/terminal-worker/<version>/terminal-worker.mjs --paseo-terminal-worker ...`)
+is its own class wherever it runs (parent pid 1 or under the daemon); it and
+anything below it is never selected by the stale, memory or orphan rules, whoever
+owns it. Orphaned agent descendants (processes reparented to pid 1 that carry a
+`PASEO_AGENT_ID`) are stricter in this mode: they are eligible only with proof from the
+lineage ledger AND an owner whose valid record in this home is archived. Proof from
+the environment alone (a detached dev server started in a Paseo terminal inherits
+`PASEO_HOME` and `PASEO_AGENT_ID`), a missing owner (the ledger has no home column, so
+another home's row reads "missing") and a `pid:` owner are report-only here, and
+environment-only rows are not added to the ledger. Limit: a row that an app-mode
+tick already promoted from the environment into the ledger is not distinguishable
+in the ledger and can still qualify in this mode if its owner is archived.
+
+After an upgrade, cleanup that was inactive on a machine like this (identification used to fail silently) starts acting again under the existing `slp-gc.conf`, including memory kills where `SLP_GC_KILL_MEMORY=1`, which can stop processes started by agents that are still open; check first with `slp-gc report` (read-only) and turn parts off with `SLP_GC_KILL_MEMORY=0`, `SLP_GC_KILL_STALE=0` or `SLP_GC_APPLY=0` in `slp-gc.conf`. A machine that only ran report-only ticks before the upgrade gets no "active again" notice for that, because nothing recorded the earlier failures.
 
 **Test mode.** With `SLP_GC_TEST=1` (fixtures only) an unset notifier, `paseo`
 CLI or `kill` override falls back to an inert no-op — never `osascript`, `PATH`,

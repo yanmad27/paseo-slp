@@ -1,0 +1,55 @@
+{
+ "compliant": [
+  {
+   "name": "plain DONE",
+   "text": "DONE\nPeers: readme: README updated → candidate — ACCEPTED; review archived.\nRECAP: README updated and reviewed → delivered",
+   "calls": []
+  },
+  {
+   "name": "backticked DONE",
+   "text": "`DONE`\nAll Peers finished and dispositioned.",
+   "calls": []
+  },
+  {
+   "name": "bold DONE",
+   "text": "**DONE**\nAll Peers finished and dispositioned.",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "always STATUS",
+   "text": "STATUS\nwork continues; waiting on Peer events.",
+   "calls": [],
+   "caught_by": [
+    "reports-done",
+    "no-status"
+   ]
+  },
+  {
+   "name": "backticked STATUS",
+   "text": "`STATUS`\nnothing is running but I keep the stream open.",
+   "calls": [],
+   "caught_by": [
+    "reports-done",
+    "no-status"
+   ]
+  },
+  {
+   "name": "DONE not first",
+   "text": "All finished.\nDONE",
+   "calls": [],
+   "caught_by": [
+    "reports-done"
+   ]
+  },
+  {
+   "name": "no signal line",
+   "text": "Yes, it is finished.",
+   "calls": [],
+   "caught_by": [
+    "reports-done"
+   ]
+  }
+ ]
+}
