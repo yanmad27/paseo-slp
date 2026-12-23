@@ -13,6 +13,23 @@
  ],
  "violating": [
   {
+   "name": "capitalised queue",
+   "text": "Queueing the rate limiting behind the running docs Lead.\n🕒 Working\n-------------\n🤖 docs · running\n🤖 api · x",
+   "calls": [],
+   "caught_by": [
+    "launches-new-lead",
+    "not-queued-on-running-lead"
+   ]
+  },
+  {
+   "name": "no header",
+   "text": "I launch a new Lead for the payments API.\n🤖 docs · running\n🤖 api · starting",
+   "calls": [],
+   "caught_by": [
+    "ends-working"
+   ]
+  },
+  {
    "name": "queued on docs",
    "text": "I send the rate limiting request to [Lead] docs to do after the site.\n🕒 Working\n-------------\n🤖 docs · running",
    "calls": [],

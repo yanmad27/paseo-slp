@@ -748,8 +748,9 @@ interrupting their work.
 1. The Supervisor reads the room protocol and pins down your intent —
    outcome, non-goals, authority, acceptance evidence — asking you only if
    no outcome can be inferred.
-2. It splits the goal into Lead workstreams (usually one), launches each
-   Lead with that intent as a self-contained project instruction, starts a
+2. It splits a broad goal, or several goals in one message, into Leads (one
+   per part that can be accepted on its own; they run in parallel, which uses
+   more tokens; a small goal gets one), launches each Lead with that intent as a self-contained project instruction, starts a
    5-minute Paseo heartbeat (`supervisor: room`, the fallback while it is
    idle), waits on the running room agent so its own tab shows the room
    running, and checks each Lead's plan against your intent as soon as the
@@ -776,9 +777,9 @@ interrupting their work.
    silence is not a yes: it is left undone and reported, and you are asked only when the
    outcome cannot be reached without it. Questions come as one batch with a
    recommendation each, and the final report lists what was `Chosen for you`.
-7. The final report opens with one recap line per Lead and its Peers, then
-   results against your intent — which acceptance evidence is met and which
-   is not — any drift it caught, and anything unresolved.
+7. The final report opens with the result, then only what you must act on or
+   know (unmet acceptance evidence, open drift, decisions), plus one recap
+   line per Lead.
 
 ### Tips
 

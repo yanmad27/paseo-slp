@@ -1,4 +1,4 @@
 ---
 type: regex
-pattern: '\n(?:🤖|&emsp;&ensp;🦾) [^\n]+\s*(?![\s\S])'
+pattern: '🕒 Working\n-{13}\n(?:[^\n]+\n)*(?:🤖|&emsp;&ensp;🦾) [^\n]+\s*(?![\s\S])'
 ---

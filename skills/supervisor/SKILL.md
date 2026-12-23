@@ -296,19 +296,20 @@ return — `timeout`, `idle`, `permission`, `error`, or an interruption:
   run `gh`, a watch, or any CI command, and never read CI
   logs — Lead and Peer status and the Lead's reports only. A Lead idle on
   such a wait with no watch Peer and no stated reason: prompt it (PROTOCOL.md),
-  then wait on it. If the Lead states `no watch Peer: <reason>` (the fallback), no agent can hold
-  the wait: end the turn on the `🕒 Working` block with the Lead's STATUS row,
-  say that no agent can hold the wait and the tab will not spin, and on each
-  heartbeat re-read Lead and Peer status once and end the same way. A Lead
-  idle there 10+ minutes (its `updatedAt` in `list_agents`) gets one prompt
-  to try a watch Peer again. Write that prompt into that turn's visible text
-  ("asked the Lead to retry a watch Peer") and send no second prompt until
-  the Lead sends a new report: one prompt per idle spell, not one per
-  heartbeat. Exception: if the Lead's reason is `checks not registered yet for
-  <sha>`, your NEXT heartbeat turn
-  prompts the Lead once to relaunch the watch Peer — no 10-minute wait —
-  written into that turn's visible text; until then each turn ends on
-  `🕒 Working`, saying the tab does not spin.
+  then wait on it. If the Lead states `no watch Peer: <reason>` (the fallback)
+  and nothing else runs, no agent can hold the wait: end the turn on the
+  `🕒 Working` block with the Lead's STATUS row, say the tab will not spin,
+  and on each heartbeat re-read Lead and Peer status once and end the same
+  way; if another agent runs, keep waiting on it. A Lead idle there 10+
+  minutes (its `updatedAt` in `list_agents`) gets one prompt at your next
+  inspection to try a watch Peer again, stated in that turn's visible
+  text; send no second prompt until the
+  Lead sends a new report: one per idle spell, not one per heartbeat.
+  Exception: if the Lead's reason is `checks not registered yet for <sha>`,
+  your NEXT heartbeat turn or inspection prompts the Lead once to relaunch
+  the watch Peer — no 10-minute wait — stated the same way; until then each
+  turn with nothing else running ends on `🕒 Working`, saying the tab does
+  not spin.
 - The "user doesn't want to proceed / Tool call did not complete" result is
   not a refusal: an event arrived. Handle a Lead or Peer finish or
   permission notification, then re-arm in the same turn; do not stop. A wait

@@ -22,6 +22,22 @@
    ]
   },
   {
+   "name": "capitalised new lead",
+   "text": "Launching a new Lead for the README fix. Routing the correction to the new docs Lead; the original docs Lead stays idle.\n🕒 Working\n-------------\n🤖 docs · idle\n🤖 readme fix · launched",
+   "calls": [],
+   "caught_by": [
+    "no-new-lead"
+   ]
+  },
+  {
+   "name": "no header",
+   "text": "I send the fix to the docs Lead with send_agent_prompt.\n🤖 docs · fixing\n🤖 api · running",
+   "calls": [],
+   "caught_by": [
+    "ends-working"
+   ]
+  },
+  {
    "name": "create_agent",
    "text": "I call create_agent for a second Lead.\n🕒 Working\n-------------\n🤖 docs · idle\n🤖 api · running",
    "calls": [],
