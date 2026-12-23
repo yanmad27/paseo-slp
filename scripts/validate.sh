@@ -1330,6 +1330,28 @@ else
   fail "a rendered prompt grew past its byte budget: tighten existing wording instead"
 fi
 
+# Process-stop rule: every seat that can run commands reads, in its RENDERED prompt, that a process is
+# stopped only by its exact PID and never by name, pattern or port (pkill/killall incidents), and it
+# still names TaskStop and cancel_agent/archive_agent. Peer prompts also feed the Codex Peer and
+# Reviewer launchers (cat peer.md), so the Claude and Codex seats are covered by the same files.
+KR_OK=1
+for f in "$ROOM/supervisor.md" "$ROOM/lead.md" "$ROOM/peer.md" \
+         "$ROOM/claude-supervisor/output-styles/slp-supervisor.md" "$ROOM/claude-lead/output-styles/slp-lead.md" \
+         "$ROOM/claude-peer/output-styles/slp-peer.md" "$ROOM/claude-reviewer/output-styles/slp-reviewer.md"; do
+  [ -f "$f" ] || { KR_OK=0; echo "  $f is missing"; continue; }
+  for phrase in 'Stop only a process you started, by its exact PID' 'Never `pkill`, `killall`' '`fuser -k`' '`kill $(pgrep ...)`' 'any other kill that picks by name, pattern, or port' '`TaskStop`' '`cancel_agent`/`archive_agent`'; do
+    grep -qF -- "$phrase" "$f" || { KR_OK=0; echo "  $f lacks: $phrase"; }
+  done
+done
+for codex_launcher in codex-peer codex-reviewer; do
+  grep -qF "$ROOM/peer.md" "$ROOM/bin/$codex_launcher" || { KR_OK=0; echo "  $codex_launcher does not read peer.md"; }
+done
+if [ "$KR_OK" = 1 ]; then
+  ok "every rendered seat prompt (Supervisor, Lead, Peer, reviewers, Codex via peer.md) forbids stopping processes by name, pattern or port"
+else
+  fail "a rendered prompt lacks the stop-by-exact-PID rule"
+fi
+
 # The same no-growth rule for the Jev-on render (--jev), pinned to the d935943 Jev-on sizes.
 JBH="$TMP/home-budget-jev"
 mk_jev_home "$JBH"

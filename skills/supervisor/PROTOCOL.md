@@ -68,6 +68,11 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
   wake a seat; only the Supervisor has a blocking wait, `slp-wait` (below).
   Never wait with `sleep`, `ps`, `pgrep`, `until`/`for` retry loops, or
   repeated status calls on unchanged state.
+- Stop only a process you started, by its exact PID, after checking the PID
+  is still that process. Never `pkill`, `killall`, `fuser -k`,
+  `kill $(pgrep ...)`, or any other kill that picks by name, pattern, or port.
+  Background jobs end with `TaskStop`, agents with `cancel_agent`/`archive_agent`;
+  the Supervisor's `slp-gc` apply is the one other way.
 
 ### slp-wait — the Supervisor's blocking wait
 
@@ -77,10 +82,6 @@ foreground Bash call, `timeout` parameter seconds × 1000 + 30000, that
 blocks on ONE agent and prints `slp-wait: <id> <idle|permission|timeout>`
 (exit 0) or `... error` (exit 1). It keeps the Supervisor's turn running
 while delegated work runs, and costs no tokens while blocked.
-- One `slp-wait` per wait. Re-arm only after it returned (`timeout`, `idle`,
-  `permission`, `error`) or after you handled the event that interrupted it.
-- A wait that returns at once with no timeout and no state change is not
-  re-armed: re-read state once and report or decide instead.
 - Never call `paseo wait` directly, never wrap `slp-wait` in a shell loop,
   never pass a timeout above 120.
 - Any incoming message or notification (the person typing, a child agent's
@@ -303,8 +304,7 @@ target, so the Supervisor stops spinning.
   (10 minutes), CI can run longer, and the harness does not end the call at
   the cap: it moves it to the background. At most 7 watch calls in total
   (the first plus 6 re-runs, about 70 minutes) unless the brief sets
-  another bound. Never two watches at once, never a shell loop, `sleep`, or
-  repeated status calls.
+  another bound.
   - The call returned or was backgrounded at about its `timeout` with
     checks pending: the expected cap. Stop the background task first (with
     the background-task stop tool, `TaskStop`; `KillShell` in older
