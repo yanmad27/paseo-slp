@@ -483,13 +483,9 @@ Never end idle on `STATUS: waiting on CI` with nothing running. Per
 PROTOCOL.md (External jobs), yours:
 - Launch a "Cheap peer" watch Peer and keep it on Cheap peer; its brief
   gives no write scope ("do not modify files; run only the watch") and has
-  the PR or run ID, the commit, and the command from PROTOCOL.md (one
-  foreground watch), Bash `timeout` 600000. Say in the brief: at most 7 watch calls in total; at about the `timeout` with checks
-  pending, stop the background task first (`TaskStop`) and re-run the same
-  single watch; "no checks reported" → do not re-run, end at once with `REVIEW`
-  "no checks registered yet for <sha>"; early-background rule per
-  PROTOCOL.md; judge by exit code plus the table; no logs; end with `REVIEW`. Then report `STATUS: waiting on CI` and end your turn; a running
-  Peer is what the Supervisor waits on.
+  the PR or run ID, the commit, and "hold the watch per PROTOCOL.md,
+  External jobs; end with `REVIEW`". Then report `STATUS: waiting on CI` and
+  end your turn; a running Peer is what the Supervisor waits on.
 - On the `REVIEW` (the watch form: act on it): all green → continue. A
   failure → a Peer reads the failing run's logs (the investigation hard
   line), then a writer Peer fixes; a fix push → a new watch Peer. "No checks

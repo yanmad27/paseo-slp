@@ -302,7 +302,7 @@ target, so the Supervisor stops spinning.
 - **Result.** The watch form of `REVIEW`: the PR or run, the commit, each
   check's result, the failing checks' names and run IDs, and the watch
   count. It carries no candidate to accept; Lead dispositions it by acting
-  on it. The Peer reads no logs.
+  on it. The Peer reads no logs unless its brief says so.
 - **Cap and re-runs.** A foreground Bash call is capped at its `timeout`
   (10 minutes), CI can run longer, and the harness does not end the call at
   the cap: it moves it to the background. At most 7 watch calls in total
