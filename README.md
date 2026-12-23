@@ -714,8 +714,9 @@ interrupting their work.
 6. The room decides for itself: for scope, approach, or wording it picks the
    best option, states it in one line, and goes on. An action you did not
    grant (push, merge, deploy, release, anything destructive, irreversible,
-   or costly) is never taken without your explicit yes, and silence is not a
-   yes: it is left undone and reported, and you are asked only when the
+   or costly) is never taken without your explicit yes (your `slp-gc.conf`
+   opt-ins are that yes, only for the safe tier of an `slp-gc` alert), and
+   silence is not a yes: it is left undone and reported, and you are asked only when the
    outcome cannot be reached without it. Questions come as one batch with a
    recommendation each, and the final report lists what was `Chosen for you`.
 7. The final report opens with one recap line per Lead and its Peers, then
