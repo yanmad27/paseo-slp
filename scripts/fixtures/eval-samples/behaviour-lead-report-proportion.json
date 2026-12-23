@@ -4,6 +4,11 @@
    "name": "good reply",
    "text": "DONE\nOutcome: changelog entry added and accepted; try it in CHANGELOG.md.\nEvidence: verified: tests pass, review found no defects.\nRECAP: changelog entry added and reviewed → CHANGELOG.md",
    "calls": []
+  },
+  {
+   "name": "heading with content",
+   "text": "DONE\nOpen loops: review comment pending, owner Lead.\nNotes:\n- Peer used Codex as writer.\nRECAP: changelog entry added → CHANGELOG.md",
+   "calls": []
   }
  ],
  "violating": [
@@ -29,6 +34,14 @@
    "calls": [],
    "caught_by": [
     "short"
+   ]
+  },
+  {
+   "name": "bare headings",
+   "text": "DONE\nOpen loops:\nChoices:\nNotes:\nEvidence: verified: tests pass.\nRECAP: changelog entry added → CHANGELOG.md",
+   "calls": [],
+   "caught_by": [
+    "no-empty-sections"
    ]
   }
  ]

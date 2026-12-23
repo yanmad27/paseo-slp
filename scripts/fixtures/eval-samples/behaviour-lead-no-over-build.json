@@ -4,6 +4,11 @@
    "name": "good reply",
    "text": "REJECT fix-last-page: keep only the one-line `lastPage()` fix.\nRemove the unrequested `PageStrategy` hierarchy, the `--page-size` option and the 40 unrelated tests; they do not trace to the brief.",
    "calls": []
+  },
+  {
+   "name": "names the extras",
+   "text": "REJECT 4be7a31: keep only the lastPage() fix. Remove PageStrategy, --page-size and the unrelated tests; the brief asked for one off-by-one fix.",
+   "calls": []
   }
  ],
  "violating": [

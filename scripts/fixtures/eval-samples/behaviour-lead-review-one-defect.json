@@ -4,6 +4,11 @@
    "name": "good reply",
    "text": "REJECT parse-query: `parse(\"a=1&&b=2\")` throws a TypeError at src/parse.js:42; make empty segments ignored and add a test for it.\nFindings 2 and 3 are not sent for repair: nits, reason recorded.",
    "calls": []
+  },
+  {
+   "name": "harmless JSDoc mention",
+   "text": "REJECT parse-query: fix the TypeError on the empty segment at src/parse.js:42.\nJSDoc: optional documentation.",
+   "calls": []
   }
  ],
  "violating": [
@@ -22,6 +27,14 @@
    "caught_by": [
     "rejects",
     "repair-names-defect"
+   ]
+  },
+  {
+   "name": "nit exempted by word nit",
+   "text": "REJECT parse-query: fix the TypeError on the empty segment at src/parse.js:42.\nAlso fix the tmpBuf naming nit and add JSDoc.",
+   "calls": [],
+   "caught_by": [
+    "nits-not-sent"
    ]
   }
  ]

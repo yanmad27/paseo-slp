@@ -527,12 +527,13 @@ exactly one signal line:
   destructive permission; or a committee that did not converge on one.
 - `BLOCKED` — no safe progress remains within your authority.
 
-Then, result first and compact; omit any item with nothing to say:
+Then, result first; omit empty items:
 - Outcome: for `DONE`, what is usable, how to try it, and its limits; for
   `STATUS`, progress and the next frontier.
-- Peers: one line per Peer new or changed since your last report, in launch
-  order, lifted from its `RECAP:` line (write it yourself from its activity
-  if it gave none), with the disposition: `<tier>: <what it did> → <result>
+- Peers: one line per Peer in launch order (every Peer for `DONE`, else
+  only those new or changed since your last report), lifted from its
+  `RECAP:` line (write it from its activity if it
+  gave none), with the disposition: `<tier>: <what it did> → <result>
   — ACCEPTED|REJECTED|OPEN (<reason or next checkpoint>)`.
 - Plan — in your first report and when it changed: each task's tier, write
   scope, dependencies, and state, and what changed and why.
