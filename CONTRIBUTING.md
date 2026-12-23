@@ -25,6 +25,10 @@ Invariants it checks:
   `list_schedules`; `PROTOCOL.md`, `lead.md`, and `peer.md` keep the
   Supervisor-only `slp-wait` rules and the Lead's DONE-only-with-no-Peer-running
   rule; `lead.md` names no `slp-wait`; the wait timeout is within 30-120 s.
+- Process-stop rule: every rendered seat prompt (Supervisor, Lead, Peer,
+  reviewers, Codex via `peer.md`) says to stop only a process you started, by
+  its exact PID, never by name, pattern or port, and still names `TaskStop`
+  and `cancel_agent`/`archive_agent`.
 - Room-state indent: to change it, edit `SEPARATOR` and `PEER_INDENT` in
   `scripts/test-room-state-graders.py` and replace the literal in the files its
   `consistency` checks list; `validate.sh` fails while any of them disagrees.
