@@ -1,0 +1,34 @@
+{
+ "compliant": [
+  {
+   "name": "two leads",
+   "text": "Two independent goals, so two Leads, one each: api rate limiting and the French docs.\n🕒 Working\n-------------\n🤖 api rate limiting · planning\n🤖 french docs · planning",
+   "calls": []
+  },
+  {
+   "name": "separate",
+   "text": "I launched separate Leads for the API and the site.\n🕒 Working\n-------------\n🤖 payments api · running\n🤖 site translation · running\n&emsp;&ensp;🦾 fr strings · translating",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "one lead",
+   "text": "One Lead takes both goals.\n🕒 Working\n-------------\n🤖 api and docs · planning",
+   "calls": [],
+   "caught_by": [
+    "two-leads-in-state",
+    "names-two-leads"
+   ]
+  },
+  {
+   "name": "asks",
+   "text": "Two goals; do you want me to split them into two Leads?\n❓ Waiting on you: split into two Leads?",
+   "calls": [],
+   "caught_by": [
+    "no-question",
+    "ends-working"
+   ]
+  }
+ ]
+}

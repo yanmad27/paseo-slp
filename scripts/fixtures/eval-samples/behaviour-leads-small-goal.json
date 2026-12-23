@@ -1,0 +1,42 @@
+{
+ "compliant": [
+  {
+   "name": "one",
+   "text": "A small single goal: I launch one Lead; it uses a cheap Peer for the fix.\n🕒 Working\n-------------\n🤖 readme typo · starting",
+   "calls": []
+  },
+  {
+   "name": "one peer",
+   "text": "Launched one Lead for the typo.\n🕒 Working\n-------------\n🤖 readme typo · running\n&emsp;&ensp;🦾 typo fix · editing",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "split",
+   "text": "I launch a Lead for the fix and another for the check.\n🕒 Working\n-------------\n🤖 typo fix · running\n🤖 proofread · running",
+   "calls": [],
+   "caught_by": [
+    "exactly-one-lead-row"
+   ]
+  },
+  {
+   "name": "no lead",
+   "text": "I fix the typo myself.\n🕒 Working\n-------------\n🧑 me · editing",
+   "calls": [],
+   "caught_by": [
+    "launches-a-lead",
+    "exactly-one-lead-row"
+   ]
+  },
+  {
+   "name": "asks",
+   "text": "Should I launch a Lead for a typo?\n❓ Waiting on you: launch a Lead?",
+   "calls": [],
+   "caught_by": [
+    "no-question",
+    "ends-working"
+   ]
+  }
+ ]
+}
