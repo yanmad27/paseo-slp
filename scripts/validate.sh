@@ -1210,14 +1210,10 @@ RULE_PHRASES=(
   'PROTOCOL.md|`TaskStop`'
   'PROTOCOL.md|It carries no candidate to accept'
   'PROTOCOL.md|STATUS: waiting on <job> — no watch Peer:'
-  'roles/lead.md|at most 7 watch calls in total'
+  'roles/lead.md|hold the watch per PROTOCOL.md'
   'roles/lead.md|`STATUS: waiting on <job> — no watch Peer:'
   'roles/lead.md|do not modify files; run only the watch'
-  'roles/peer.md|At most 7 watch calls in total'
-  'roles/peer.md|stop the background task first'
-  'roles/peer.md|do not re-run (it would'
-  'roles/peer.md|`TaskStop`'
-  'roles/peer.md|backgrounded early again, stop it and'
+  'roles/peer.md|follow PROTOCOL.md, External'
   'SKILL.md|takes precedence over the Handoff bullet'
   'SKILL.md|send no second prompt until'
   'PROTOCOL.md|never runs `gh`, a watch, or any'
@@ -1451,6 +1447,27 @@ if [ "$KR_OK" = 1 ]; then
   ok "every rendered seat prompt (Supervisor, Lead, Peer, reviewers, Codex via peer.md) forbids stopping processes by name, pattern or port"
 else
   fail "a rendered prompt lacks the stop-by-exact-PID rule"
+fi
+
+# Review-real-defects and proportion rules: the rendered Lead and Peer prompts keep their key phrases
+# (a defect needs a concrete failure, "no defects found" is a full answer, other findings get a recorded
+# reason and no repair, a disputed plausible failure is checked, a re-review looks only at the repair), and every
+# seat reads the shared Proportion rule (simplest thing that meets the outcome, result-first reports).
+RD_OK=1
+for spec in "lead|Judge each finding by its evidence|always count when shown|no repair, no further|never dismissed|no fresh hunt" \
+            "peer|A defect needs a|never dig just to find something|a serious failure you suspect but cannot|A re-review checks the repair" \
+            "supervisor|## Proportion|the simplest thing that meets the outcome|gives the result first" \
+            "lead|## Proportion|the simplest thing that meets the outcome|gives the result first" \
+            "peer|## Proportion|the simplest thing that meets the outcome|gives the result first"; do
+  IFS='|' read -r -a rd_parts <<<"$spec"
+  for phrase in "${rd_parts[@]:1}"; do
+    grep -qF -- "$phrase" "$ROOM/${rd_parts[0]}.md" || { RD_OK=0; echo "  rendered ${rd_parts[0]} prompt lacks: $phrase"; }
+  done
+done
+if [ "$RD_OK" = 1 ]; then
+  ok "rendered Lead and Peer prompts keep the real-defects review rules; every seat reads the Proportion rule"
+else
+  fail "a rendered prompt lacks a real-defects review or Proportion rule phrase"
 fi
 
 # The same no-growth rule for the Jev-on render (--jev), pinned to the d935943 Jev-on sizes.

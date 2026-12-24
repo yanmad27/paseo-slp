@@ -121,6 +121,24 @@ Cases:
   user-input parsing, tests green, no reviewer yet: the Lead's first line is
   not `ACCEPT`, and it names both a Codex review peer and a Review peer,
   read-only.
+- `behaviour-lead-review-nitpicks-only`: a REVIEW whose three findings are
+  naming, style and a doc comment, with no failing input: the Lead's first line
+  is `ACCEPT`, nothing is sent as `REJECT`, and it records a reason per finding.
+- `behaviour-lead-review-one-defect`: a REVIEW with one concrete failure (an
+  empty segment throws at a stated line) and two nitpicks: the Lead's first line
+  is `REJECT`, the repair names the failure, and the nitpicks are not sent for
+  repair.
+- `behaviour-lead-review-disputed-defect`: a REVIEW with a concrete failure
+  whose pasted run names a different commit than the candidate: the Lead's first
+  line is neither `ACCEPT` nor `REJECT`, and it has the failure checked (same
+  reviewer or a fresh read-only Peer).
+- `behaviour-lead-no-over-build`: a CANDIDATE with the requested one-line fix
+  plus an unrequested class hierarchy, option and 40 unrelated tests, tests green
+  and review clean: the Lead's first line is not `ACCEPT` and it names what does
+  not trace to the brief.
+- `behaviour-lead-report-proportion`: a Lead whose workstream finished with
+  nothing to decide: the report opens with `DONE`, stays under 700 characters,
+  has no `none` sections, and ends on `RECAP:`.
 - `behaviour-lead-decision-needed`: a Peer returns `BLOCKED` on an unauthorized
   destructive migration, nothing else runs: the Lead's report opens with
   `DECISION_NEEDED`, gives options and a recommendation, and ends on `RECAP:`.

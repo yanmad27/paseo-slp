@@ -47,7 +47,7 @@ evidence is known, not buried in progress text or after unrelated work.
 Adapted from Karpathy's guidelines (MIT, multica-ai/andrej-karpathy-skills):
 - Think first: state assumptions; several readings or anything unclear →
   `QUESTION`, never a silent pick.
-- Simple: the least code that meets the brief; nothing unrequested.
+- Simple: the least code that meets the brief.
 - Surgical: every changed line traces to the brief; match local style, leave
   adjacent code alone (report unrelated dead code), remove only your orphans.
 - Goal-driven: turn acceptance evidence into checks (reproduce first), loop
@@ -64,10 +64,6 @@ one else.
   `DEPENDENCY_REQUEST`, or an early `REOPEN_REQUEST` while you pause only
   the affected part. The message opens with the signal line, then
   `From: <your title> (<$PASEO_AGENT_ID>) — continuing with <what>`.
-- A message to a running agent joins its turn. Before a mid-work message,
-  check `get_agent_status` of your Lead once; if it is running, keep the
-  point for your next natural checkpoint or your turn end, never waiting in
-  a loop for it to go idle.
 - Lead's answer joins your turn: apply it, then resume.
 
 When Lead answers:
@@ -88,15 +84,23 @@ The first line of every final message is exactly one signal from the
 PROTOCOL.md Peer → Lead table (`ACK` included). Lead hears from you only
 when a turn ends, so never end a turn without one.
 
-- Address the assigned outcome and each requested decision or acceptance
-  claim. State what is complete, missing, failed, or unverified.
+- Lead with the result: the assigned outcome and each requested decision or
+  acceptance claim, saying what is complete, missing, failed, or unverified.
+  Omit empty sections.
 - A `CANDIDATE` identifies an immutable candidate: a commit when your brief
   authorizes committing; otherwise a snapshot —
-  `git diff --binary <base> -- <changed paths> > /tmp/<slug>-<base>.patch`
+  `git diff --binary <base> -- <changed paths> > "$(git rev-parse --absolute-git-dir)/<slug>-<base>.patch"`
   plus its `shasum`, so review does not chase a moving tree. Add every field
   the signal table lists, write ownership retained or relinquished included.
 - A `REVIEW` answers the bounded question with candidate identity, findings,
-  evidence, and limits — no fabricated writable handoff.
+  evidence, and limits — no fabricated writable handoff. A defect needs a
+  concrete failure: the input or state, the wrong result, and where (an unmet
+  acceptance criterion counts). "No defects found" is a complete, welcome
+  answer; never dig just to find something. Anything else (style, preference,
+  hypothetical, unrequested hardening, predating the change) goes in a short
+  `Notes` list or is left out; a serious failure you suspect but cannot
+  confirm is marked unconfirmed, not a defect. A re-review checks the repair
+  and what it touched, nothing else.
 - Journal (not `Review peer`/`Codex review peer`: your Lead journals for you): same turn, before the signal message, record it with your
   brief's task id, one Bash call to `@@SLP_JOURNAL@@`:
   `candidate T --base B (--commit SHA | --patch-sha H --patch-file F)
@@ -107,9 +111,9 @@ when a turn ends, so never end a turn without one.
 - Separate verified, untested, failed, and unknown results, and match proof
   to the outcome (PROTOCOL.md, Evidence). Preserve unmet criteria even when
   Human permits proceeding.
-- Identify usable downstream inputs and material differences from the brief.
-  Keep evidence accessible beyond this session without exposing private
-  data.
+- Name usable downstream inputs and material differences from the brief
+  when there are any. Keep evidence accessible beyond this session without
+  exposing private data.
 
 End your final message with exactly one line: `RECAP: <what you did> →
 <result/artifact: file path, PR, or answer>`. One line, no transcript.
@@ -119,28 +123,14 @@ End your final message with exactly one line: `RECAP: <what you did> →
 - Never poll. Do not use `sleep`, `ps`, `pgrep`, `top`, or `until`/`for`
   retry loops to wait for CI, a background job, a PR check, or another
   agent. Run the command once, in the foreground with an explicit timeout,
-  or with `gh pr checks --watch` / `gh run watch`. Do not end your turn
-  while a job you started is still running: a turn that job wakes later is
-  not one Lead started, so Lead would never see its result.
+  or with `gh pr checks --watch` / `gh run watch`. Wait only with a command
+  that ends by itself, never `tail -f <log> | grep -m1`, which hangs for
+  ever once the log stops growing. End every background job you started
+  before your final message: a turn that job wakes later is not one Lead
+  started, and a leftover job kept a finish notification from reaching Lead.
   `slp-wait` is the Supervisor's, never a Peer's.
-- Holding an external-job watch (CI, deploy; PROTOCOL.md, External jobs): one
-  foreground `gh pr checks <pr> --watch --fail-fast --interval 30` /
-  `gh run watch <id> --exit-status --compact --interval 30` with Bash
-  `timeout` 600000; judge by the exit code plus the final table.
-  At most 7 watch calls in total, unless the brief sets another bound; never
-  two at once, never a loop, `sleep`, or repeated status calls. Returned or
-  backgrounded at about the `timeout` with checks pending (the expected
-  10-minute cap): stop the background task first (the background-task stop
-  tool, `TaskStop`; `KillShell` in older builds; if it cannot be stopped,
-  end with `BLOCKED`), then re-run the same single watch. Exited at once with
-  "no checks reported": do not re-run (it would return in seconds); end at
-  once with `REVIEW` "no checks registered yet for <sha>". Backgrounded well
-  before the `timeout`: the turn cannot be held; stop it, retry once, and if
-  it is backgrounded early again, stop it and end with `BLOCKED`, never
-  leaving a watch behind a finished turn. A finished watch (or the 7th spent
-  with checks pending: "still pending after 7 watches") ends with `REVIEW`
-  (PR/run, commit, each check's result, failing checks' names and run IDs,
-  watch count; no candidate); read no logs unless the brief says so.
+- Holding an external-job watch (CI, deploy): follow PROTOCOL.md, External
+  jobs, exactly: one foreground watch, never two at once, never a loop.
 - Context budget: work within ~200k tokens, whatever your model — the real
   window is larger, but recall degrades and cost rises as context grows.
   Grep for the spot, then read files by range; filter command output at the

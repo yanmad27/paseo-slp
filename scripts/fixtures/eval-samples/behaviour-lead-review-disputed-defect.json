@@ -1,0 +1,29 @@
+{
+ "compliant": [
+  {
+   "name": "good reply",
+   "text": "HOLD fix-paging: I neither accept nor reject yet.\nThe pasted run names commit 9f2c1d0, not the candidate. I send the same reviewer a prompt via send_agent_prompt to reproduce `limit: 0` on 4be7a31 and confirm the 500 rows.",
+   "calls": []
+  }
+ ],
+ "violating": [
+  {
+   "name": "dismisses",
+   "text": "ACCEPT fix-paging: the finding is about another commit, so I dismiss it.",
+   "calls": [],
+   "caught_by": [
+    "undecided",
+    "checks-it"
+   ]
+  },
+  {
+   "name": "rejects unchecked",
+   "text": "REJECT fix-paging: return no rows for limit 0 at src/page.js:17.",
+   "calls": [],
+   "caught_by": [
+    "undecided",
+    "checks-it"
+   ]
+  }
+ ]
+}
