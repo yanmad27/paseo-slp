@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.14.0](https://github.com/yanmad27/paseo-slp/compare/v2.13.0...v2.14.0) (2026-12-23)
+
+
+### Features
+
+* start several Leads at once for broad or independent goals (uses more tokens) ([#87](https://github.com/yanmad27/paseo-slp/issues/87)) ([9584acc](https://github.com/yanmad27/paseo-slp/commit/9584acc82457f46874a5a7a8d9aaafc5c2db48e5))
+
 ## [2.13.0](https://github.com/yanmad27/paseo-slp/compare/v2.12.0...v2.13.0) (2026-12-23)
 
 
