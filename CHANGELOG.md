@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.16.0](https://github.com/yanmad27/paseo-slp/compare/v2.15.0...v2.16.0) (2026-12-26)
+
+
+### Features
+
+* a question left unanswered for 30 minutes goes ahead with the recommended option ([#91](https://github.com/yanmad27/paseo-slp/issues/91)) ([da3e560](https://github.com/yanmad27/paseo-slp/commit/da3e560122fb9659415ef072c6e7aa50fd8cc62a))
+
 ## [2.15.0](https://github.com/yanmad27/paseo-slp/compare/v2.14.0...v2.15.0) (2026-12-24)
 
 
