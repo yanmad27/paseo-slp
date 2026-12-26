@@ -773,10 +773,15 @@ interrupting their work.
    best option, states it in one line, and goes on. An action you did not
    grant (push, merge, deploy, release, anything destructive, irreversible,
    or costly) is never taken without your explicit yes (your `slp-gc.conf`
-   opt-ins are that yes, only for the safe tier of an `slp-gc` alert), and
-   silence is not a yes: it is left undone and reported, and you are asked only when the
-   outcome cannot be reached without it. Questions come as one batch with a
-   recommendation each, and the final report lists what was `Chosen for you`.
+   opt-ins are that yes, only for the safe tier of an `slp-gc` alert). It asks
+   only when the outcome cannot be reached without one, as one batch with a
+   recommendation each. A question left unanswered for 30 minutes counts as you
+   being offline: the Supervisor takes the option it recommended (only that one,
+   a push or release you were asked about included) and reports that no answer
+   came. Never by timeout, always your real yes: deleting data that cannot be
+   recovered, spending money, production changes, messages to other people, and
+   `slp-gc` cleanup that needs your explicit yes. The final report lists what
+   was `Chosen for you`.
 7. The final report opens with the result, then only what you must act on or
    know (unmet acceptance evidence, open drift, decisions), plus one recap
    line per Lead.
