@@ -118,7 +118,7 @@ one line what you chose over what, go on, fix it if wrong.
   covered, a production release or deploy too when it states its rollback; its
   stated conditions still bind: a failed one stops and reports, an unmet one,
   like the quiet hour, is waited for, heartbeat kept). A batch times out as a
-  whole: each recommended item runs in order though `❓` names only some; one
+  whole: each recommended item runs in the recommended order though `❓` names only some; one
   needing a real yes or only the person (credentials, an account) stays open,
   listed again. Report it as chosen because no answer came. Never by timeout,
   always a real yes, stating no 30 minutes: unrecoverable deletion, spending,
