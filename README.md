@@ -776,11 +776,18 @@ interrupting their work.
    opt-ins are that yes, only for the safe tier of an `slp-gc` alert). It asks
    only when the outcome cannot be reached without one, as one batch with a
    recommendation each. A question left unanswered for 30 minutes counts as you
-   being offline: the Supervisor takes the option it recommended (only that one,
-   a push or release you were asked about included) and reports that no answer
-   came. Never by timeout, always your real yes: deleting data that cannot be
-   recovered, spending money, production changes, messages to other people, and
-   `slp-gc` cleanup that needs your explicit yes. The final report lists what
+   being offline: the Supervisor takes the option it recommended (only that one;
+   a push or release you were asked about is included, and so is a production
+   release or deploy whose question states how to roll back, its stated
+   conditions such as a quiet hour, a backup or checks still binding: if one
+   fails it stops and reports, if one is not yet met it waits). A batch times
+   out as a whole: every recommended item is done in the recommended order,
+   even one the closing `❓` line does not name. Never by timeout, always your
+   real yes: deleting data that cannot be recovered, spending money, a
+   production change that cannot be rolled back or states no rollback, messages
+   to other people, `slp-gc` cleanup that needs your explicit yes, and anything
+   only you can do (entering credentials, creating an account); these stay
+   open and are listed again. It reports that no answer came. The final report lists what
    was `Chosen for you`.
 7. The final report opens with the result, then only what you must act on or
    know (unmet acceptance evidence, open drift, decisions), plus one recap
