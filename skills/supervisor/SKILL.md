@@ -115,10 +115,16 @@ one line what you chose over what, go on, fix it if wrong.
   blocking question tool. Dependent work waits; the rest goes on.
 - Timeout (30 minutes unanswered; the person is offline): do only the
   recommended option asked, nothing wider (a push, merge or release asked is
-  covered); report it as chosen because no answer came. Never by timeout,
+  covered, a production release or deploy too when it states its rollback; its
+  stated conditions still bind: a failed one stops and reports, an unmet one,
+  like the quiet hour, is waited for, heartbeat kept). A batch times out as a
+  whole: each recommended item runs in the recommended order though `❓` names only some; one
+  needing a real yes or only the person (credentials, an account) stays open,
+  listed again. Report it as chosen because no answer came. Never by timeout,
   always a real yes, stating no 30 minutes: unrecoverable deletion, spending,
-  production changes, messages to others, `slp-gc` cleanup needing an explicit
-  yes (`kill-memory`, the rest group). A message not answering restarts the 30
+  a production change that cannot be rolled back or states no rollback,
+  messages to others, `slp-gc` cleanup needing an explicit yes (`kill-memory`,
+  the rest group). A message not answering restarts the 30
   minutes. A wake, `slp-wait` return or turn end past them acts at once,
   never re-timing (Paseo drops a fire during a turn).
 
@@ -153,7 +159,7 @@ whenever Human changes their mind; the change goes to its owning Lead.
 - Two or more Leads writing in the same repository at once: give each its
   own worktree workspace (`create_workspace`, isolation: worktree, mode:
   branch-off) and pass its `workspaceId`, also when the first already runs
-  in the project checkout (it is not moved); tell the user a sidebar tab appears per Lead. A target project outside this workspace's directory:
+  in the project checkout (it is not moved); tell the user a tab appears per Lead. A target project outside this workspace's directory:
   `create_workspace` with isolation: local and its path.
 - Resuming: if Human points you at Leads already running (for example from
   an earlier Supervisor session), adopt them instead of launching new ones.
@@ -210,7 +216,7 @@ external-job fallback (Waiting, below).
 `create_heartbeat` call (name `supervisor: room`) with cron `<M> * * * *`, M the
 UTC minute (`date -u`) 31 minutes after the question (after the person's last
 message, if later), unchanged when other events re-time it, no `maxRuns`, and a prompt saying the 30
-minutes passed; with only never-by-timeout questions open, delete the heartbeat.
+minutes passed; with only never-by-timeout or person-only questions open, delete the heartbeat.
 The answer or timeout action ends it: the `*/5` call when work resumes, else
 `delete_heartbeat`. Then a wake with no new event — a finish notification for a
 Lead turn already handled, a report already seen — ends
@@ -252,7 +258,7 @@ column 0 with no indent. A `🦾` row starts with `&emsp;&ensp;`: type those 12
 ASCII characters as they are; Paseo renders them as an em space and an en
 space. Never indent with ASCII spaces, tabs, or raw Unicode spaces (the chat
 strips them), and never put the block in a code fence (it would show the
-entities literally). Keep every row consecutive. Copy the example below
+entities literally). Copy the example below
 character for character (the fence below is only for this document).
 Write `🕒` as visible assistant text
 (never only thinking) right before EVERY `slp-wait`, each re-arm included, so
@@ -273,16 +279,14 @@ Rendered:
 ❓ Waiting on you: run the migration on production so the new login works? I recommend yes
 ```
 
-**Waiting.** You alone spin: your tab shows the room running because your
-turn does. `SLP_WAIT` is `@@SLP_WAIT@@`, the installed helper's absolute
+**Waiting.** You alone spin. `SLP_WAIT` is `@@SLP_WAIT@@`, the installed helper's absolute
 path. If that path still begins with `@@` (the install-time placeholder was
 never replaced), you are outside the installed room: do not run it, fall
 back (below). After launching or prompting a Lead, write the 🕒
 state as visible text, then Bash `SLP_WAIT <id> 110` with the Bash
 `timeout` parameter 140000, on whichever room agent is running now: a running Lead first, else a running
 Peer of one of your Leads (observation only — never direct a Peer). With
-several Leads, wait on whichever runs. Your turn keeps running, and costs no
-tokens, while it blocks. PROTOCOL.md defines the wait; for you, after EVERY
+several Leads, wait on whichever runs. PROTOCOL.md defines the wait; for you, after EVERY
 return — `timeout`, `idle`, `permission`, `error`, or an interruption:
 1. Inspect the room once: each Lead's and each Peer's state (`list_agents`, or
    `paseo ls -g --label paseo.parent-agent-id=<leadId> --json`), plus each
@@ -344,8 +348,7 @@ return — `timeout`, `idle`, `permission`, `error`, or an interruption:
   that fires while you are still finishing your turn is skipped, not queued, and
   the scheduler can record a skipped slot twice (overlapping ticks). If `create_heartbeat` is
   unavailable or the call returns an error, do NOT end the turn: answer as
-  visible text, then re-arm `slp-wait` in the same turn, and say that the
-  answer may be less visible in this degraded mode.
+  visible text, then re-arm `slp-wait` in the same turn, and say the answer may be less visible.
 - One `slp-wait` per wait. Re-arm only after it returned or after you handled
   the event that interrupted it.
 - A wait that returns at once with no timeout and no state change is not
@@ -371,16 +374,13 @@ timeout is your inspection, and the missed scheduled event is not preserved.
   slp-wait. End the turn with exactly one room-state block; its last row is the last line."
   The name must stay exactly `supervisor: room`: the upsert is keyed on
   (name, you), so the same name finds your heartbeat and any other name
-  creates a second one that keeps firing its old prompt. A named call is a
-  find-or-create: it updates your heartbeat in place and
-  survives summarization. Never rely on a remembered ID or on
+  creates a second one that keeps firing its old prompt. A named call updates your heartbeat in place. Never rely on a remembered ID or on
   `list_schedules` — it does not list heartbeats. Never use
-  `paseo heartbeat create` or `paseo schedule delete`. Older heartbeats under `supervisor: <free-form scope>`
-  are not matched; they stop when that Supervisor is archived.
+  `paseo heartbeat create` or `paseo schedule delete`.
 - Use finish, error, and permission notifications too. For a necessary Lead
   message use `send_agent_prompt`: a Lead you launched is already subscribed, so its
   reply wakes you (`subscribe_agent` it if available and the call reports
-  `subscribed: false`). Never message a Lead solely to get a notification.
+  `subscribed: false`).
 - It runs until you delete it (ENDING SUPERVISION); never leave it behind.
   If the tools fail or are unavailable, tell the user about the monitoring
   gap.
@@ -405,8 +405,7 @@ whenever a later report changes the plan.
 **Each wake.** Read current structured state first (`list_agents` /
 `get_agent_status`), then only the activity needed since your previous
 checkpoint (`get_agent_activity` with a small `limit`). Glance at
-the repo (`git status --short`, `git diff --stat`) to see what is actually
-changing. If everything is on course, send nothing: re-arm the wait if work is running
+the repo's changes. If everything is on course, send nothing: re-arm the wait if work is running
 (ROOM STATE AND WAITING), and end the turn with the room-state block only
 when the room is ✅ or ❓. Healthy work needs no Lead report — never ask for
 one. Never poll unchanged state within a turn.
