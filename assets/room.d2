@@ -1,0 +1,13 @@
+direction: down
+
+human: You
+supervisor: Supervisor
+lead: Lead
+peer: Peer
+
+human -> supervisor: goals, decisions
+supervisor -> human: state, questions
+supervisor -> lead: instruction
+lead -> supervisor: DONE / STATUS
+lead -> peer: brief, ACCEPT
+peer -> lead: CANDIDATE / REVIEW

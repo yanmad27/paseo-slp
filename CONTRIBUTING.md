@@ -80,6 +80,7 @@ Invariants it checks:
   `SLP_JOURNAL` is set in the `claude-lead`/`claude-peer` env and the Codex
   launcher, and each rendered prompt stays within its byte budget in
   `validate.sh`. See `docs/ROOM_JOURNAL.md`.
+- Diagrams: every rendered seat prompt carries the D2 rule (PNG via `d2`, mermaid fallback), and `install.sh` prints a non-fatal note about `d2` only when it is missing; it never installs it.
 - `README.md`: keeps `## Install`/`## Usage`/`## Troubleshooting` and
   mentions `/supervisor`.
 - `.release-please-manifest.json`: `.["."]` matches plugin.json `.version`.

@@ -32,14 +32,9 @@ or writes code.
 
 ## Room model
 
-```text
-You ⇄ Supervisor ⇄ Lead ⇄ Peers
+<img src="assets/room.png" alt="You, Supervisor, Lead and Peer: each passes work down and reports back up" width="360">
 
-Supervisor → Lead   instruction, open questions
-Lead → Supervisor   reports (plan first, then status, decisions, done)
-Lead → Peer         brief, dispositions, answers
-Peer → Lead         signals at turn end, plus mid-work messages
-```
+*Down:* instruction, brief, dispositions (`ACCEPT`, `REJECT`, `ANSWER`). *Up:* reports (`DONE`, `STATUS`, `DECISION_NEEDED`) and Peer signals, plus mid-work messages. Source: [`assets/room.d2`](assets/room.d2).
 
 | Seat | Owns | Never |
 |---|---|---|
@@ -69,12 +64,14 @@ role instructions in [`roles/lead.md`](skills/supervisor/roles/lead.md) and
 [`roles/peer.md`](skills/supervisor/roles/peer.md). They are adapted from the
 Codex Room overlays in [hoangnb24/codex-room-setup](https://github.com/hoangnb24/codex-room-setup).
 A target project can add local rules in its own `docs/WORKSPACE_PROTOCOL.md`.
+Every seat draws diagrams with `d2` as a PNG you see in chat and docs, never ASCII art.
 
 ## Requirements
 
 - Claude Code with a subscription (for `claude setup-token`), and the Codex CLI for the Codex Peers
 - Paseo, with the daemon config described below
 - `jq` and `curl` (used by `install.sh`)
+- Optional: [`d2`](https://d2lang.com) (`brew install d2`), so the seats draw diagrams as pictures; without it they use mermaid
 - Optional, off by default: the [`ask-jev`](https://github.com/yanmad27/ask-jev) Claude Code plugin. Turn it on with `install.sh --jev` (see [Jev switch](#jev-switch)); each Lead then uses it to pick the Peer tier and to gate escalation. Off, the manual routing rules apply.
 
 Enable Paseo MCP tool injection in `~/.paseo/config.json`:

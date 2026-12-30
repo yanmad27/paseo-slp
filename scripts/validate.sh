@@ -1478,6 +1478,26 @@ else
   fail "a rendered prompt lacks a real-defects review or Proportion rule phrase"
 fi
 
+# D2 diagram rule: every rendered seat prompt carries it, and install.sh prints the d2 note only when d2 is missing.
+D2_OK=1
+for f in "$ROOM/supervisor.md" "$ROOM/lead.md" "$ROOM/peer.md" "$ROOM/claude-reviewer/output-styles/slp-reviewer.md"; do
+  for phrase in 'with D2, never ASCII' 'art: `d2 x.d2 x.png`' '![what it shows](/absolute/path/x.png)' 'mermaid'; do
+    grep -qF -- "$phrase" "$f" || { D2_OK=0; echo "  $f lacks: $phrase"; }
+  done
+done
+D2H="$TMP/home-d2"
+mk_jev_home "$D2H"
+D2OUT="$(jev_install "$D2H" 2>&1)"
+case "$D2OUT" in *"'d2' was not found"*) ;; *) D2_OK=0; echo "  install.sh does not print the d2 note without d2";; esac
+printf '#!/bin/sh\n' > "$D2H/bin/d2"; chmod +x "$D2H/bin/d2"
+D2OUT="$(jev_install "$D2H" 2>&1)"
+case "$D2OUT" in *"'d2' was not found"*) D2_OK=0; echo "  install.sh prints the d2 note with d2 present";; esac
+if [ "$D2_OK" = 1 ]; then
+  ok "every rendered seat prompt carries the D2 diagram rule; install.sh notes a missing d2 and stays quiet with it"
+else
+  fail "the D2 diagram rule or the install.sh d2 note is wrong"
+fi
+
 # The same no-growth rule for the Jev-on render (--jev), pinned to the d935943 Jev-on sizes.
 JBH="$TMP/home-budget-jev"
 mk_jev_home "$JBH"
