@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.18.0](https://github.com/yanmad27/paseo-slp/compare/v2.17.0...v2.18.0) (2026-12-30)
+
+
+### Features
+
+* every seat draws diagrams with D2 as a picture, not ASCII art ([#95](https://github.com/yanmad27/paseo-slp/issues/95)) ([4896532](https://github.com/yanmad27/paseo-slp/commit/4896532148023f8e42a001d07760da41141c1a0d))
+
 ## [2.17.0](https://github.com/yanmad27/paseo-slp/compare/v2.16.0...v2.17.0) (2026-12-29)
 
 
