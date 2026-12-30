@@ -1118,6 +1118,11 @@ LAUNCHER
     echo "Enable it by setting daemon.mcp.enabled: true and daemon.mcp.injectIntoAgents: true" >&2
   fi
 
+  if ! command -v d2 >/dev/null 2>&1; then
+    echo "Note: 'd2' was not found. Seats draw diagrams with it; without it they use mermaid. To get it (not installed by this script):"
+    echo "  brew install d2   or   curl -fsSL https://d2lang.com/install.sh | sh -s --"
+  fi
+
   # --- 4. reload --------------------------------------------------------------------
 
   if [ "$RELOAD" = 0 ]; then

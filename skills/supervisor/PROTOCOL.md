@@ -41,8 +41,7 @@ Peer → Lead         signals, mid-work messages       (final message of each Pe
 
 - Every seat gets this protocol and its role as a system prompt from its
   Paseo provider (`claude-supervisor`, `claude-lead`, `claude-peer`,
-  `codex-peer`, `claude-reviewer`, `codex-reviewer`, rendered by `install.sh`). Briefs still name `ROOM_DIR` so a seat
-  without it can read the same files.
+  `codex-peer`, `claude-reviewer`, `codex-reviewer`, rendered by `install.sh`). Briefs still name `ROOM_DIR`.
 - Supervisor → Lead and Lead → Peer: `create_agent` (first brief) and
   `send_agent_prompt` (every later instruction, answer, or disposition).
   Only Lead-mediated routing reaches Peers.
@@ -243,6 +242,15 @@ on or know (evidence, limits, decisions): no process narration, repeated
 context, empty sections, or lists of expected steps. Signals, evidence, and
 honest limits stay.
 
+## Diagrams
+
+Draw diagrams (architecture, flow, sequence, tree) with D2, never ASCII
+art: `d2 x.d2 x.png`, check it, show `![what it shows](/absolute/path/x.png)`.
+In chat, every seat (Supervisor and Lead too) writes both in a `mktemp -d`
+dir; for a doc, commit both beside it, linked relatively. Without `d2` or
+if read-only, use a `mermaid` fence. Tables, code, one-line chains and
+room state stay text.
+
 ## Evidence and handoff
 
 Identify the exact candidate, verification environment, reproduction steps,
@@ -257,8 +265,7 @@ an unmet criterion into a pass.
 
 Before accepting implementation work, and when architecture or a candidate
 carries material uncertainty, Lead requests a fresh read-only Peer review of the stable candidate or snapshot
-with a bounded question. A reviewing Peer is the same Peer seat in read-only
-mode, not a separate organizational role.
+with a bounded question. A reviewing Peer is a Peer seat in read-only mode.
 
 ## Acceptance and waiting
 
@@ -286,27 +293,25 @@ other external action; Human owns those decisions.
 A job that runs outside the room (PR checks, a deploy) is waited on by a
 room agent, never by the Supervisor and never by an idle Lead. An idle Lead
 with `STATUS: waiting on CI` and no agent running leaves `slp-wait` no
-target, so the Supervisor stops spinning.
+target.
 
 - **Watch Peer.** Lead keeps one Peer — "Cheap peer", the watch is
   mechanical, its brief gives no write scope — holding one foreground
   blocking command until the job ends: `gh pr checks <pr> --watch
   --fail-fast --interval 30` or `gh run watch <id> --exit-status --compact
   --interval 30`, Bash `timeout` 600000. Without `--exit-status`, `gh run
-  watch` exits 0 on a failed run; `--fail-fast` returns as soon as a check
-  fails; the intervals cut the non-TTY reprint volume. The Peer judges the
+  watch` exits 0 on a failed run. The Peer judges the
   result from the exit code plus the final table, not the stream. While it runs, Lead reports `STATUS:
-  waiting on CI` and ends its turn; the Peer is the running agent the
-  Supervisor waits on. A Peer whose brief includes verifying CI holds the
+  waiting on CI` and ends its turn. A Peer whose brief includes verifying CI holds the
   same watch itself.
 - **Result.** The watch form of `REVIEW`: the PR or run, the commit, each
   check's result, the failing checks' names and run IDs, and the watch
   count. It carries no candidate to accept; Lead dispositions it by acting
   on it. The Peer reads no logs unless its brief says so.
 - **Cap and re-runs.** A foreground Bash call is capped at its `timeout`
-  (10 minutes), CI can run longer, and the harness does not end the call at
-  the cap: it moves it to the background. At most 7 watch calls in total
-  (the first plus 6 re-runs, about 70 minutes) unless the brief sets
+  (10 minutes), CI can run longer, and the harness moves it to the background at
+  the cap. At most 7 watch calls in total
+  unless the brief sets
   another bound.
   - The call returned or was backgrounded at about its `timeout` with
     checks pending: the expected cap. Stop the background task first (with
@@ -349,8 +354,7 @@ target, so the Supervisor stops spinning.
     turn until then ends on `🕒 Working`, a no-spinner gap of up to one
     heartbeat slot: normally 5 minutes or less, rarely about 10. Lead
     relaunches the watch once; if that again gets "no checks reported",
-    Lead treats the commit as having no CI (path filters, no trigger, or CI
-    not configured) and proceeds without CI evidence only if its acceptance
+    Lead treats the commit as having no CI and proceeds without CI evidence only if its acceptance
     criteria do not require CI, else reports `DECISION_NEEDED`. No further relaunch.
   - A Lead idle on an external-job wait with no watch Peer running and no
   stated reason is an unhandled response: the Supervisor prompts it, like a
