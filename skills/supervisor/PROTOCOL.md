@@ -245,11 +245,11 @@ honest limits stay.
 ## Diagrams
 
 Draw diagrams (architecture, flow, sequence, tree) with D2, never ASCII
-art: `d2 x.d2 x.png`, look at the PNG, show `![what it shows](/absolute/path/x.png)`.
-Chat files go in a `mktemp -d` directory; doc files are
-committed beside the doc, linked relatively. Without `d2`, or if you cannot
-write files, use a `mermaid` fence. Tables, code, one-line chains and the
-room-state block stay text.
+art: `d2 x.d2 x.png`, check it, show `![what it shows](/absolute/path/x.png)`.
+In chat, every seat (Supervisor and Lead too) writes both in a `mktemp -d`
+dir; for a doc, commit both beside it, linked relatively. Without `d2` or
+if read-only, use a `mermaid` fence. Tables, code, one-line chains and
+room state stay text.
 
 ## Evidence and handoff
 
